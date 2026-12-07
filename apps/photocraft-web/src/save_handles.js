@@ -5,8 +5,13 @@
 // Nothing runs at import time (the worker pool imports this module too).
 const handles = new Map();
 
+// Not on Android: there the picker is the system's "create document" screen, which names the
+// file by the last type it was offered ("3.psd" came back as "3.psd.avif"), creates it empty at
+// once, and the write that follows fails, leaving a 0-byte file. Saves download there instead.
 export function sh_supported() {
-  return typeof self.showSaveFilePicker === 'function' && self.isSecureContext !== false;
+  const ua = self.navigator || {};
+  const android = (ua.userAgentData && ua.userAgentData.platform === 'Android') || /Android/i.test(ua.userAgent || '');
+  return !android && typeof self.showSaveFilePicker === 'function' && self.isSecureContext !== false;
 }
 
 // The formats Save As offers besides the suggested one, in the browser's "Save as type" list:
