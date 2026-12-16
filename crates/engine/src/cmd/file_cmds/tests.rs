@@ -2026,3 +2026,26 @@ fn a_batch_reports_each_file_and_stops_between_files_when_cancelled() {
     assert_eq!(r["files"].as_array().unwrap().len(), 5);
     assert_eq!(ctx.fraction(), 1.0);
 }
+
+/// A Batch or Image Processor run with no input folder chosen, or a folder with no image, says so:
+/// it used to end "done" with nothing written (the dialog's "." was the folder the app was
+/// started from, which holds no pages).
+#[test]
+fn batch_with_no_folder_or_no_images_says_so() {
+    let dir = tmp("noinput");
+    let empty = join(&dir, "empty");
+    std::fs::create_dir_all(&empty).unwrap();
+    let mut s = Session::new();
+    for (cmd, extra) in [("file.automate.batch", json!({"steps": [], "format": "jpg"})), ("file.scripts.imageProcessor", json!({}))] {
+        for (input, want) in [("", "choose the input folder"), (empty.as_str(), "no images to process")] {
+            for subfolders in [false, true] {
+                let mut p = extra.clone();
+                p["input"] = json!(input);
+                p["output"] = json!(join(&dir, "out"));
+                p["includeSubfolders"] = json!(subfolders);
+                let e = s.execute(cmd, p).expect_err("nothing to process is an error").to_string();
+                assert!(e.contains(want), "{cmd} input {input:?} subfolders {subfolders}: {e}");
+            }
+        }
+    }
+}

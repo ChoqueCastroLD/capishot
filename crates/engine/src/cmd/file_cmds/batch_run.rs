@@ -6,11 +6,29 @@ use super::{Arc, Document, EngineError, Result, Session, Value, batch_naming, js
 
 /// Inputs of a batch command: `"input"` is a folder or an array of files.
 pub(crate) fn batch_inputs(p: &Value, cmd: &str) -> Result<Vec<String>> {
-    match p.get("input").or_else(|| p.get("files")) {
-        Some(Value::Array(a)) => Ok(a.iter().filter_map(Value::as_str).map(str::to_string).collect()),
-        Some(Value::String(dir)) => list_images(dir),
-        _ => Err(EngineError::BadParams { cmd: cmd.into(), msg: "missing \"input\" (folder or array of files)".into() }),
+    let inputs = match p.get("input").or_else(|| p.get("files")) {
+        Some(Value::Array(a)) => a.iter().filter_map(Value::as_str).map(str::to_string).collect(),
+        Some(Value::String(dir)) => list_images(input_folder(dir, cmd)?)?,
+        _ => return Err(EngineError::BadParams { cmd: cmd.into(), msg: "missing \"input\" (folder or array of files)".into() }),
+    };
+    nonempty(inputs, p, cmd)
+}
+
+/// The input folder, refused when none was chosen.
+fn input_folder<'a>(dir: &'a str, cmd: &str) -> Result<&'a str> {
+    if dir.trim().is_empty() {
+        return Err(EngineError::BadParams { cmd: cmd.into(), msg: "choose the input folder (Browse…)".into() });
     }
+    Ok(dir)
+}
+
+/// A run with no image to process says so (it ended with nothing written and no message).
+fn nonempty<T>(inputs: Vec<T>, p: &Value, cmd: &str) -> Result<Vec<T>> {
+    if inputs.is_empty() {
+        let at = p.get("input").and_then(Value::as_str).unwrap_or("the input");
+        return Err(EngineError::BadParams { cmd: cmd.into(), msg: format!("no images to process in {at}") });
+    }
+    Ok(inputs)
 }
 
 /// One input of a batch run: the file, and the folder it sits in relative to the input folder
@@ -41,7 +59,7 @@ pub(crate) fn batch_inputs_tree(p: &Value, cmd: &str, output: &str) -> Result<Ve
         Some(_) => return Err(EngineError::BadParams { cmd: cmd.into(), msg: "\"includeSubfolders\" must be true or false".into() }),
     };
     match p.get("input").or_else(|| p.get("files")) {
-        Some(Value::String(dir)) if recurse => list_images_tree(dir, output, cmd),
+        Some(Value::String(dir)) if recurse => nonempty(list_images_tree(input_folder(dir, cmd)?, output, cmd)?, p, cmd),
         _ => Ok(batch_inputs(p, cmd)?.into_iter().map(|path| BatchInput { path, rel_dir: String::new() }).collect()),
     }
 }

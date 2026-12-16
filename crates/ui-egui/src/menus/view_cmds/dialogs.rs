@@ -235,9 +235,17 @@ fn camera_data(ui: &mut egui::Ui, f: &Map<String, Value>) {
     });
 }
 
-/// Folder the batch dialogs start from: next to the active document, else the working directory.
+/// Folder the batch dialogs start from: next to the active document, else none (the user picks it
+/// with Browse…). Never the working directory: "." was wherever Capishot happened to be started
+/// from (its install folder from a shortcut, where Windows refuses writes), so the same Batch
+/// worked or failed depending on how the app was opened.
 fn default_dir(app: &PhotocraftApp) -> String {
-    app.session.active().and_then(|d| d.path.as_deref()).and_then(|p| p.rfind(['/', '\\']).map(|i| p[..i].to_string())).unwrap_or_else(|| ".".into())
+    app.session.active().and_then(|d| d.path.as_deref()).and_then(|p| p.rfind(['/', '\\']).map(|i| p[..i].to_string())).unwrap_or_default()
+}
+
+/// `dir/sub`, or nothing while no folder is chosen.
+fn under(dir: &str, sub: &str) -> String {
+    if dir.is_empty() { String::new() } else { format!("{dir}/{sub}") }
 }
 
 pub(super) fn front(app: &mut PhotocraftApp, ctx: &egui::Context, id: &str, params: &Value) -> Option<Result<Value, String>> {
@@ -463,7 +471,7 @@ pub(super) fn front(app: &mut PhotocraftApp, ctx: &egui::Context, id: &str, para
         "file.scripts.imageProcessor" => dialog(
             app,
             // Open images first, as they are now: what was upscaled or cleaned and not saved yet.
-            json!({"useOpenDocuments": !app.session.documents().is_empty(), "input": dir, "includeSubfolders": false, "__labels": {"includeSubfolders": tl!("Include All Subfolders"), "useOpenDocuments": tl!("Use Open Images")}, "output": format!("{dir}/processed"), "format": "jpg", "quality": 8, "width": 0, "height": 0, "convertToSrgb": true}),
+            json!({"useOpenDocuments": !app.session.documents().is_empty(), "input": dir, "includeSubfolders": false, "__labels": {"includeSubfolders": tl!("Include All Subfolders"), "useOpenDocuments": tl!("Use Open Images")}, "output": under(&dir, "processed"), "format": "jpg", "quality": 8, "width": 0, "height": 0, "convertToSrgb": true}),
             json!({"format": crate::export_formats(&["jpg", "png", "psd", "tiff", "webp", "avif"])}),
         ),
         "file.automate.batch" => {
@@ -474,7 +482,7 @@ pub(super) fn front(app: &mut PhotocraftApp, ctx: &egui::Context, id: &str, para
             let name = action.name.clone();
             dialog(
                 app,
-                json!({"action": name, "steps": steps, "input": dir, "includeSubfolders": false, "__labels": subfolders_label(), "output": format!("{dir}/batch"), "format": "same", "quality": null, "__batchQuality": 8, "naming": "", "startingSerial": 1}),
+                json!({"action": name, "steps": steps, "input": dir, "includeSubfolders": false, "__labels": subfolders_label(), "output": under(&dir, "batch"), "format": "same", "quality": null, "__batchQuality": 8, "naming": "", "startingSerial": 1}),
                 json!({"format": crate::export_formats(&["same", "png", "jpg", "psd", "tiff", "webp", "avif"])}),
             )
         }
