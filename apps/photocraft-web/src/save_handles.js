@@ -21,14 +21,14 @@ export function sh_supported() {
   return !android && typeof self.showSaveFilePicker === 'function' && self.isSecureContext !== false;
 }
 
-// The key `handle` is kept under: its name after a number, as every chapter names its pages alike.
-// The same file again takes the key it has.
+// The key `handle` is kept under, a path in a drive of its own (`3:/01.psd`): every chapter names its
+// pages alike, and the folder isn't known. The same file again takes the key it has.
 async function keep(handle) {
   let key;
   for (const [k, h] of handles) {
     if (h.name === handle.name && h.isSameEntry && (await h.isSameEntry(handle))) key = k;
   }
-  key = key || `${++count}/${handle.name}`;
+  key = key || `${++count}:/${handle.name}`;
   handles.set(key, handle);
   return key;
 }
@@ -70,10 +70,12 @@ export function sh_watch_drops() {
   }, true);
 }
 
-// The key of the file just picked or dropped with this name and size, once; '' without one.
+// The key of the file last picked or dropped with this name and size, once; '' without one.
 export function sh_claim(name, size) {
-  const i = handed.findIndex((f) => f.name === name && f.size === size);
-  return i < 0 ? '' : handed.splice(i, 1)[0].key;
+  for (let i = handed.length - 1; i >= 0; i--) {
+    if (handed[i].name === name && handed[i].size === size) return handed.splice(i, 1)[0].key;
+  }
+  return '';
 }
 
 // The formats Save As offers besides the suggested one, in the browser's "Save as type" list:

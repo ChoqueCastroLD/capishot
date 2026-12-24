@@ -373,16 +373,17 @@ fn a_file_the_browser_lends_is_saved_in_place_and_a_failed_write_is_no_save() {
     let mut app = app();
     let bytes = photocraft_io::export(&app.session.active().unwrap().doc, "01.psd", &Default::default()).unwrap().bytes;
     app.services.write_unconfirmed = true;
-    app.services.writes_in_place = Some(Box::new(|path| path == "3/01.psd"));
-    app.services.own_file = Some(Box::new(|name, size| (name == "01.psd" && size > 0).then(|| "3/01.psd".to_string())));
+    app.services.writes_in_place = Some(Box::new(|path| path == "3:/01.psd"));
+    app.services.own_file = Some(Box::new(|name, size| (name == "01.psd" && size > 0).then(|| "3:/01.psd".to_string())));
     app.open_bytes("01.psd", &bytes).unwrap();
-    assert_eq!((identity(&app).0.as_str(), identity(&app).1.as_deref()), ("01.psd", Some("3/01.psd")));
+    assert_eq!((identity(&app).0.as_str(), identity(&app).1.as_deref()), ("01.psd", Some("3:/01.psd")));
     assert!(app.ui.recent_files.is_empty(), "it can't be opened again from a list: {:?}", app.ui.recent_files);
+    assert_eq!(photocraft_engine::zip_export_cmds::default_zip_name(&app.session), "capitulo.zip", "not the key's drive");
     app.run("layer.new.layer", json!({})).unwrap();
     menus::invoke(&mut app, &egui::Context::default(), "file.save", json!({})).unwrap();
     assert!(!app.session.active().unwrap().is_dirty());
     assert_eq!(app.ui.status, "Saved 01.psd");
-    app.save_undone("3/01.psd");
+    app.save_undone("3:/01.psd");
     let st = app.session.active().unwrap();
     assert!(st.is_dirty() && st.path.is_none(), "it was never written");
     // A page of the same name that came without a handle has no file.

@@ -20,7 +20,7 @@ pub fn page_under(doc: &Document, active: LayerId, at: Option<(i32, i32)>) -> Op
     let mut stack = Vec::new();
     bottom_up(&doc.layers, &mut stack);
     let top = stack.iter().position(|id| *id == active)?;
-    stack[..top].iter().rev().copied().find(|id| {
+    stack.get(..top)?.iter().rev().copied().find(|id| {
         let locks = doc.effective_locks(*id);
         let Some(LayerContent::Raster(s)) = doc.layer(*id).map(|l| &l.content) else { return false };
         let there = at.is_none_or(|(x, y)| !s.format().alpha || s.pixel(x, y).last().is_some_and(|a| *a > 0.0));

@@ -2087,7 +2087,7 @@ fn a_save_the_browser_is_still_writing_keeps_its_checkpoint() {
     }));
     app.services.autosave_unsaved_only = true;
     app.services.write_unconfirmed = true;
-    app.services.writes_in_place = Some(Box::new(|path| path == "1/01.psd"));
+    app.services.writes_in_place = Some(Box::new(|path| path == "1:/01.psd"));
     let ctx = egui::Context::default();
     app.run("file.new", json!({"width": 8, "height": 8})).unwrap();
     app.run("edit.fill", json!({"color": "#ff0000"})).unwrap();
@@ -2098,17 +2098,17 @@ fn a_save_the_browser_is_still_writing_keeps_its_checkpoint() {
     complete(&completed, id, revision, Ok(()));
     tick(&mut app, &ctx);
     let save = |app: &mut PhotocraftApp| {
-        app.saved(id, revision, "1/01.psd", &[], false);
-        app.document_written(id, "1/01.psd", revision);
+        app.saved(id, revision, "1:/01.psd", &[], false);
+        app.document_written(id, "1:/01.psd", revision);
     };
     save(&mut app);
     assert!(discarded.lock().unwrap().is_empty() && !app.session.active().unwrap().is_dirty());
     // It failed: unsaved, and still recoverable.
-    app.save_undone("1/01.psd");
-    app.save_landed("1/01.psd");
+    app.save_undone("1:/01.psd");
+    app.save_landed("1:/01.psd");
     assert!(discarded.lock().unwrap().is_empty() && app.session.active().unwrap().is_dirty());
     save(&mut app);
-    app.save_landed("1/01.psd");
+    app.save_landed("1:/01.psd");
     assert_eq!(*discarded.lock().unwrap(), [id.0]);
 }
 

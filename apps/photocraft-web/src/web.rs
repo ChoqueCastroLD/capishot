@@ -1413,15 +1413,15 @@ impl WebShell {
                 Ok(bytes) if bytes.len() > DOWNLOAD_CHUNK && self.photopea.as_ref().is_none_or(|c| !c.saves(&meta.path)) => {
                     self.downloads.push_back(PendingDownload { blob: None, at: 0, bytes, save: meta });
                 }
-                Ok(bytes) => {
-                    let blob = blob_of(&meta.path, &js_sys::Array::of1(&js_sys::Uint8Array::from(bytes.as_slice())));
-                    match (blob, self.photopea.as_ref()) {
-                        (Ok(b), None) if crate::save_handles::has(&meta.path) => write_in_place(meta, b, ctx.clone()),
-                        (_, host) => {
-                            let r = deliver(host, &meta.path, &bytes);
-                            self.saved(&meta, r);
-                        }
+                Ok(bytes) if self.photopea.is_none() && crate::save_handles::has(&meta.path) => {
+                    match blob_of(&meta.path, &js_sys::Array::of1(&js_sys::Uint8Array::from(bytes.as_slice()))) {
+                        Ok(b) => write_in_place(meta, b, ctx.clone()),
+                        Err(e) => self.saved(&meta, Err(e)),
                     }
+                }
+                Ok(bytes) => {
+                    let r = deliver(self.photopea.as_ref(), &meta.path, &bytes);
+                    self.saved(&meta, r);
                 }
                 Err(e) => self.saved(&meta, Err(e)),
             }
