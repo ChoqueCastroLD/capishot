@@ -256,3 +256,59 @@ fn strings_are_translated_in_every_catalog() {
         assert_ne!(crate::i18n::trn(lang, 2, "{n} more queued", "{n} more queued"), "2 more queued", "{}", language.code);
     }
 }
+
+/// The window asked the disk about every model on every frame (36 file reads), and on a slow or
+/// busy disk one answer held it for half a second.
+#[test]
+fn a_frame_never_asks_the_disk_about_the_models() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    #[derive(Default)]
+    struct Disk {
+        store: FakeStore,
+        reads: AtomicUsize,
+    }
+    impl ModelStore for Disk {
+        fn available(&self) -> Result<(), String> {
+            self.store.available()
+        }
+        fn status(&self, model: &ModelInfo) -> Status {
+            self.reads.fetch_add(1, Ordering::Relaxed);
+            self.store.status(model)
+        }
+        fn pending(&self) -> Vec<(&'static ModelInfo, Status)> {
+            self.store.pending()
+        }
+        fn download(&self, model: &'static ModelInfo) -> photocraft_ai::Result<()> {
+            self.store.download(model)
+        }
+        fn cancel(&self, model: Option<&ModelInfo>) {
+            self.store.cancel(model);
+        }
+        fn delete(&self, model: &ModelInfo) -> photocraft_ai::Result<()> {
+            self.store.delete(model)
+        }
+        fn storage(&self) -> photocraft_ai::models::Storage {
+            self.store.storage()
+        }
+    }
+    let _lang = crate::i18n::language_scope(crate::i18n::Lang::EN);
+    let disk = Arc::new(Disk::default());
+    let store = disk.clone();
+    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1400.0, 900.0)).with_max_steps(64).build_eframe(move |cc| {
+        PhotocraftApp::setup_context(&cc.egui_ctx, Default::default());
+        let mut s = photocraft_engine::Session::new();
+        s.execute("file.new", json!({"width": 64, "height": 48})).unwrap();
+        s.set_ai_models(Some(store));
+        PhotocraftApp::new(s, crate::Services::default())
+    });
+    for tool in [crate::state::Tool::Move, crate::state::Tool::RemoveAi, crate::state::Tool::Remove, crate::state::Tool::TextSelection] {
+        h.state_mut().ui.tool = tool;
+        h.run_steps(6);
+    }
+    assert_eq!(disk.reads.load(Ordering::Relaxed), 0, "files read while drawing");
+    // A download still shows in the status bar, and still without the disk.
+    disk.download(model(MIGAN_ID).unwrap()).unwrap();
+    h.run_steps(4);
+    assert!(h.query_all_by_label_contains("MI-GAN").next().is_some(), "the download shows");
+    assert_eq!(disk.reads.load(Ordering::Relaxed), 0, "files read while downloading");
+}

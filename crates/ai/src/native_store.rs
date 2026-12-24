@@ -250,6 +250,10 @@ impl ModelStore for NativeModelStore {
         }
     }
 
+    fn pending(&self) -> Vec<(&'static ModelInfo, Status)> {
+        self.lock().queue.pending()
+    }
+
     fn download(&self, model: &'static ModelInfo) -> Result<()> {
         self.available().map_err(AiError::Download)?;
         let mut st = self.lock();

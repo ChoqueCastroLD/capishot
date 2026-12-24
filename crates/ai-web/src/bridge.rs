@@ -1356,6 +1356,10 @@ impl ModelStore for WebModelStore {
         }
     }
 
+    fn pending(&self) -> Vec<(&'static ModelInfo, Status)> {
+        self.lock().queue.pending()
+    }
+
     fn download(&self, model: &'static ModelInfo) -> photocraft_ai::Result<()> {
         self.available().map_err(AiError::Download)?;
         if web_sys::window().is_none() {

@@ -226,6 +226,9 @@ pub type ExportFn = Box<dyn Fn(&Document, &str, &ExportSettings) -> Result<(Vec<
 
 pub type WriteFn = Box<dyn FnMut(&str, &[u8]) -> Result<(), String>>;
 
+/// [`WriteFn`] from any thread.
+pub type WriteAnywhereFn = std::sync::Arc<dyn Fn(&str, &[u8]) -> Result<(), String> + Send + Sync>;
+
 /// A download written a piece at a time (the browser's: a Blob grown chunk by chunk), so a big
 /// export (a ZIP of pages) is never whole in the app's memory. Made on the page's thread, used
 /// from a worker. Dropping it without [`DownloadStream::finish`] discards what it got.
@@ -321,6 +324,16 @@ pub type Inbox = std::sync::Arc<std::sync::Mutex<Vec<(String, Vec<u8>)>>>;
 pub type LoadTextFn = Box<dyn FnMut() -> Option<String>>;
 /// Persist the preferences text.
 pub type SaveTextFn = Box<dyn FnMut(&str) -> Result<(), String>>;
+
+/// Where a text of the app's (preferences, the TypeR workspace) is kept.
+pub trait TextStore {
+    fn load(&mut self) -> Option<String>;
+    fn save(&mut self, text: &str) -> Result<(), String>;
+}
+/// One save, to run where the store is: it may read what is there first.
+pub type StoreJob = Box<dyn FnOnce(&mut dyn TextStore) -> Result<(), String> + Send>;
+/// Hands a [`StoreJob`] over to run off the window's thread; the newest replaces one still waiting.
+pub type HandOverFn = Box<dyn FnMut(StoreJob) -> Result<(), String>>;
 pub type SystemThemeFn = Box<dyn Fn(&egui::Context) -> Option<egui::Theme>>;
 pub type PhotoshopShortcutsFn = Box<dyn FnMut() -> Option<(String, String)>>;
 pub struct Recoverable {
@@ -412,6 +425,10 @@ pub struct Services {
     pub file_dialog: Option<FileDialogFn>,
     /// Write bytes to a path (native) or trigger a download (web).
     pub write: Option<WriteFn>,
+    /// `write` where any thread can (the desktop): a background export writes its files where it
+    /// makes them, as a slow disk held the window for up to a minute. `None`: `write`, here (a
+    /// browser's download).
+    pub write_anywhere: Option<WriteAnywhereFn>,
     /// A download written as it is made ([`DownloadStream`]), where the platform has one (the
     /// web); without it such exports are written with [`Self::write`] once complete.
     pub download_stream: Option<DownloadStreamFn>,
@@ -489,11 +506,12 @@ pub struct Services {
     /// the web (see `prefs_ui`).
     pub load_prefs: Option<LoadTextFn>,
     pub save_prefs: Option<SaveTextFn>,
-    /// Where `save_prefs` only hands the text over and the write is made later (the desktop app
-    /// writes off the window's thread): the error of a write that failed since, once.
+    /// Saves the preferences instead of `save_prefs`, off the window's thread (the desktop app):
+    /// reading what the file holds, merging and writing it took up to a second there.
+    pub save_prefs_later: Option<HandOverFn>,
+    /// The error of a handed over save that failed since, once.
     pub prefs_save_failed: Option<Box<dyn FnMut() -> Option<String>>>,
-    /// Wait for the writes `save_prefs` handed over (the app is closing). `None`: `save_prefs`
-    /// has written when it returns.
+    /// Wait for the saves handed over (the app is closing), the TypeR workspace's too.
     pub prefs_flush: Option<Box<dyn FnMut()>>,
     /// Seconds to wait after a preference change before writing (a burst writes once); 0 writes
     /// in the frame of the change. The web waits: its storage write blocks the page.
@@ -504,6 +522,8 @@ pub struct Services {
     /// in the config directory on native, browser storage on the web.
     pub load_typer: Option<LoadTextFn>,
     pub save_typer: Option<SaveTextFn>,
+    /// The error of a TypeR save that `save_typer` handed over and failed since, once.
+    pub typer_save_failed: Option<Box<dyn FnMut() -> Option<String>>>,
     /// Wall-clock milliseconds since the Unix epoch, for timestamps the engine can't take itself
     /// (it has no clock on wasm): the browser's `Date.now`. `None` = the engine's system clock.
     pub clock: Option<fn() -> f64>,

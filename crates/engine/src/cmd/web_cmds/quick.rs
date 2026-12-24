@@ -50,12 +50,18 @@ pub fn quick_export_target_is_own_file(s: &Session) -> bool {
     quick_export_target(s).zip(own).is_some_and(|(target, own)| crate::file_cmds::same_file(&target, own))
 }
 
-/// File › Export › Quick Export as <format>: the format, quality, metadata, colour space and
-/// location from Export Preferences. `path` overrides the location ("ask" needs one).
-pub(super) fn quick_export(s: &mut Session, p: &Value) -> Result<Value> {
+/// A Quick Export with everything decided: only the encoding is left, which can run on any thread.
+pub struct QuickExport {
+    doc: std::sync::Arc<photocraft_doc::Document>,
+    prefs: crate::prefs::Export,
+    path: String,
+    format: String,
+}
+
+/// What Quick Export writes for the active document: the format, quality, metadata, colour space
+/// and location from Export Preferences. `path` overrides the location ("ask" needs one).
+pub fn quick_export_of(s: &Session, p: &Value) -> Result<QuickExport> {
     let cmd = "file.export.quickExport";
-    let prefs = s.prefs().export.clone();
-    let fmt = quick_export_ext(s);
     let path = match p.get("path").and_then(Value::as_str).filter(|v| !v.is_empty()) {
         Some(v) => v.to_string(),
         None => {
@@ -71,87 +77,80 @@ pub(super) fn quick_export(s: &mut Session, p: &Value) -> Result<Value> {
     };
     // The name typed in the save dialog wins over Export Preferences' format: Quick Export as PNG
     // renamed to `photo.jpeg` must write a JPEG, not PNG bytes upload checks refuse (#8519).
-    let fmt = match crate::file_cmds::extension(&path).as_deref() {
-        None => fmt,
+    let format = match crate::file_cmds::extension(&path).as_deref() {
+        None => quick_export_ext(s),
         Some("jpg" | "jpeg") => "jpg".into(),
         Some(e @ ("png" | "gif" | "webp" | "avif" | "exr")) => e.into(),
         Some(e) => return Err(bad(cmd, format!("Quick Export writes PNG, JPEG, GIF, WebP, AVIF or EXR, not .{e}; use Export As"))),
     };
-    let d = s.active().ok_or(EngineError::NoDocument)?;
-    let doc = d.doc.clone();
-    if fmt == "exr" {
-        // EXR keeps floating-point scene values. The ordinary exporter converts to linear
-        // light; the web/sRGB pipeline would instead clamp HDR and negative values.
-        let opts = photocraft_io::ExportOptions { xmp: photocraft_io::XmpEmbed::None, ..Default::default() };
-        let out = photocraft_io::export(&doc, "exr", &opts).map_err(other)?;
-        write_file(&path, &out.bytes)?;
-        crate::automate_cmds::fire_event(s, "export");
-        return Ok(json!({"path": path, "format": fmt, "bytes": out.bytes.len(), "warnings": out.warnings}));
+    let doc = s.active().ok_or(EngineError::NoDocument)?.doc.clone();
+    Ok(QuickExport { doc, prefs: s.prefs().export.clone(), path, format })
+}
+
+impl QuickExport {
+    pub fn path(&self) -> &str {
+        &self.path
     }
-    let metadata = serde_json::to_value(prefs.metadata).ok().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default();
-    let mut o = serde_json::Map::new();
-    o.insert(
-        "metadata".into(),
-        json!(if metadata == "all" {
-            "all"
-        } else if metadata == "none" {
-            "none"
-        } else {
-            "copyright"
-        }),
-    );
-    o.insert("convertToSrgb".into(), json!(prefs.convert_to_srgb));
-    o.insert("transparency".into(), json!(true));
-    o.insert("matte".into(), json!("#ffffff"));
-    match fmt.as_str() {
-        "jpg" => {
-            o.insert("format".into(), json!("jpeg"));
-            o.insert("quality".into(), json!(prefs.jpeg_quality.min(100)));
+
+    /// The file's bytes, and what the format couldn't keep.
+    pub fn encode(&self) -> Result<(Vec<u8>, Vec<String>)> {
+        let (doc, prefs) = (&*self.doc, &self.prefs);
+        if self.format == "exr" {
+            // EXR keeps floating-point scene values. The ordinary exporter converts to linear
+            // light; the web/sRGB pipeline would instead clamp HDR and negative values.
+            let opts = photocraft_io::ExportOptions { xmp: photocraft_io::XmpEmbed::None, ..Default::default() };
+            let out = photocraft_io::export(doc, "exr", &opts).map_err(other)?;
+            return Ok((out.bytes, out.warnings));
         }
-        "gif" => {
-            o.insert("format".into(), json!("gif"));
-        }
-        "webp" => {
+        if matches!(self.format.as_str(), "webp" | "avif") {
             // WebP uses the regular exporter. Its optional quality is in the Photoshop-style
             // 0–12 save scale: invert that mapping so the codec receives the chosen 1–100.
             // Keeping quality absent preserves the historical lossless Quick Export behavior.
-            let (wdoc, _, _) = web_document(&doc, &json!({}), &WebSettings { convert_to_srgb: prefs.convert_to_srgb, ..Default::default() })?;
-            let quality = if prefs.webp_lossless { None } else { Some((f64::from(prefs.webp_quality.clamp(1, 100)) - 1.0) * 12.0 / 99.0) };
-            let warnings = crate::file_cmds::save_doc(&wdoc, &path, quality)?;
-            crate::automate_cmds::fire_event(s, "export");
-            return Ok(json!({"path": path, "format": fmt, "warnings": warnings}));
+            // (AVIF is written without an ICC profile: the exporter converts to sRGB in any case.)
+            let (wdoc, _, _) = web_document(doc, &json!({}), &WebSettings { convert_to_srgb: prefs.convert_to_srgb, ..Default::default() })?;
+            let webp = (self.format == "webp" && !prefs.webp_lossless).then(|| (f64::from(prefs.webp_quality.clamp(1, 100)) - 1.0) * 12.0 / 99.0);
+            let avif = (self.format == "avif").then(|| prefs.avif_quality.clamp(1, 100) as u8);
+            return crate::file_cmds::encode(&wdoc, &self.path, crate::file_cmds::SaveOpts { quality: webp, avif_quality: avif, ..Default::default() });
         }
-        "avif" => {
-            // The exporter converts to sRGB in any case (AVIF is written without an ICC profile).
-            let (wdoc, _, _) = web_document(&doc, &json!({}), &WebSettings { convert_to_srgb: prefs.convert_to_srgb, ..Default::default() })?;
-            let quality = Some(prefs.avif_quality.clamp(1, 100) as u8);
-            let save = crate::file_cmds::SaveOpts { avif_quality: quality, ..Default::default() };
-            let warnings = crate::file_cmds::save_doc(&wdoc, &path, save)?;
-            crate::automate_cmds::fire_event(s, "export");
-            return Ok(json!({"path": path, "format": fmt, "warnings": warnings}));
+        let metadata = match serde_json::to_value(prefs.metadata).ok().as_ref().and_then(Value::as_str) {
+            Some("all") => "all",
+            Some("none") => "none",
+            _ => "copyright",
+        };
+        let mut o = json!({"metadata": metadata, "convertToSrgb": prefs.convert_to_srgb, "transparency": true, "matte": "#ffffff", "format": "png24"});
+        match self.format.as_str() {
+            "jpg" => {
+                o["format"] = json!("jpeg");
+                o["quality"] = json!(prefs.jpeg_quality.min(100));
+            }
+            "gif" => o["format"] = json!("gif"),
+            _ => {}
         }
-        _ => {
-            o.insert("format".into(), json!("png24"));
-        }
+        let st = WebSettings::from_params(&o, "file.export.quickExport")?;
+        let (wdoc, _, _) = web_document(doc, &json!({}), &st)?;
+        let buf = photocraft_compose::flatten(&wdoc);
+        let xmp = web_xmp(doc, st.metadata);
+        let exif = web_exif(doc, st.metadata);
+        let opt = optimize(
+            &buf.px,
+            wdoc.size.width as usize,
+            wdoc.bounds(),
+            &st,
+            wdoc.icc_profile.as_deref().map(|v| v.as_slice()),
+            exif,
+            xmp.as_deref(),
+            wdoc.resolution_dpi,
+            false,
+        )?;
+        Ok((opt.bytes, web_warnings(&st, exif, wdoc.resolution_dpi)))
     }
-    let q = Value::Object(o);
-    let st = WebSettings::from_params(&q, cmd)?;
-    let (wdoc, _, _) = web_document(&doc, &json!({}), &st)?;
-    let buf = photocraft_compose::flatten(&wdoc);
-    let xmp = web_xmp(&doc, st.metadata);
-    let exif = web_exif(&doc, st.metadata);
-    let opt = optimize(
-        &buf.px,
-        wdoc.size.width as usize,
-        wdoc.bounds(),
-        &st,
-        wdoc.icc_profile.as_deref().map(|v| v.as_slice()),
-        exif,
-        xmp.as_deref(),
-        wdoc.resolution_dpi,
-        false,
-    )?;
-    write_file(&path, &opt.bytes)?;
+}
+
+/// File › Export › Quick Export as <format> ([`quick_export_of`]).
+pub(super) fn quick_export(s: &mut Session, p: &Value) -> Result<Value> {
+    let export = quick_export_of(s, p)?;
+    let (bytes, warnings) = export.encode()?;
+    write_file(&export.path, &bytes)?;
     crate::automate_cmds::fire_event(s, "export");
-    Ok(json!({"path": path, "format": fmt, "bytes": opt.bytes.len(), "warnings": web_warnings(&st, exif, wdoc.resolution_dpi)}))
+    Ok(json!({"path": export.path, "format": export.format, "bytes": bytes.len(), "warnings": warnings}))
 }

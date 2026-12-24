@@ -96,8 +96,11 @@ pub struct Storage {
 pub trait ModelStore: Send + Sync {
     /// Whether this store can download at all (`Err`: why not, for the UI).
     fn available(&self) -> std::result::Result<(), String>;
-    /// Where `model`'s weights stand.
+    /// Where `model`'s weights stand. It may read the disk: not for every frame.
     fn status(&self, model: &ModelInfo) -> Status;
+    /// The files queued or downloading, in catalog order. The window asks every frame: it never
+    /// reads the disk.
+    fn pending(&self) -> Vec<(&'static ModelInfo, Status)>;
     /// Adds `model`'s file to the download queue (nothing when it is queued or downloading).
     fn download(&self, model: &'static ModelInfo) -> Result<()>;
     /// Cancels `model`'s download (queued or running), or every download with `None`; what was
@@ -396,6 +399,14 @@ impl Queue {
         self.paused.get(f).map(|d| Status::Paused { done: *d, total: model.bytes })
     }
 
+    /// The files queued or downloading, in catalog order.
+    pub fn pending(&self) -> Vec<(&'static ModelInfo, Status)> {
+        if self.idle() {
+            return Vec::new();
+        }
+        files().into_iter().filter_map(|m| Some((m, self.status(m).filter(Status::is_pending)?))).collect()
+    }
+
     /// Files waiting (not counting the active one).
     pub fn waiting(&self) -> usize {
         self.waiting.len()
@@ -477,6 +488,10 @@ impl ModelStore for FakeStore {
             return s;
         }
         if g.downloaded.contains(model.file) { Status::Downloaded } else { Status::NotDownloaded }
+    }
+
+    fn pending(&self) -> Vec<(&'static ModelInfo, Status)> {
+        self.lock().queue.pending()
     }
 
     fn download(&self, model: &'static ModelInfo) -> Result<()> {

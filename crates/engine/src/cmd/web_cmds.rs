@@ -32,7 +32,7 @@ use assets::image_assets;
 pub use assets::{AssetDefault, AssetSpec, assets_dir, generate_assets, parse_asset_name, parse_defaults};
 pub use optimizer::{Optimized, optimize, web_document, web_exif, web_xmp};
 use quick::{export_preferences, quick_export};
-pub use quick::{quick_export_target, quick_export_target_is_own_file};
+pub use quick::{QuickExport, quick_export_of, quick_export_target, quick_export_target_is_own_file};
 use save_web::save_for_web;
 pub use save_web::{SaveForWeb, WebFiles, prepare_save_for_web, save_for_web_with_writer};
 pub use settings::{PRESETS, WebFormat, WebMetadata, WebSettings, preset_settings, rgb_hex};

@@ -820,6 +820,11 @@ impl PhotocraftApp {
         !self.jobs.saves.is_empty()
     }
 
+    /// An export is being made or written in the background.
+    pub(crate) fn exporting(&self) -> bool {
+        !self.jobs.files.is_empty()
+    }
+
     /// `path` is a file the browser lets the page write, known by its name alone.
     fn lent(&self, path: &str) -> bool {
         self.services.write_unconfirmed && self.services.writes_in_place.as_ref().is_some_and(|f| f(path))

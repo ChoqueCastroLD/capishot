@@ -1255,7 +1255,7 @@ fn hint_line(app: &PhotocraftApp, p: &Pieces) -> String {
 
 /// Whether a detection can't start now, and what to say instead.
 fn working_label(app: &PhotocraftApp, doc: DocId) -> Option<String> {
-    if let Some(Status::Downloading { done, total, .. }) = app.text_select.waiting.and(app.session.ai_models().zip(model()).map(|(s, m)| s.status(m))) {
+    if let Some(Status::Downloading { done, total, .. }) = app.text_select.waiting.and_then(|_| Some(app.session.ai_models()?.status(model()?))) {
         let share = done as f32 / total.max(1) as f32 * 100.0;
         return Some(crate::i18n::fmt(tl!("Downloading the text model… {percent} %"), &[("percent", &format!("{share:.0}"))]));
     }

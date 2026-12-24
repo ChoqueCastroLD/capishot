@@ -872,38 +872,60 @@ fn failed_preference_saves_are_retried() {
     assert!(app.ui.notices.is_empty(), "the notice goes once preferences are saved");
 }
 
-/// The desktop app writes the file off the window's thread: `save_prefs` hands the text over and
-/// a failure comes later (`Services::prefs_save_failed`). It is told and retried as a failure in
-/// the frame is, and closing the app waits for the write.
+/// The desktop app saves off the window's thread: `save_prefs_later` takes the whole save, which
+/// can fail later (`prefs_save_failed`), and closing waits for it (`prefs_flush`).
 #[test]
-fn a_write_that_fails_after_it_was_handed_over_is_retried() {
-    let store = Arc::new(Mutex::new(None::<String>));
-    // What a write handed over does when it runs: `Some(error)` fails it.
-    let later: Arc<Mutex<Option<String>>> = Arc::default();
-    let queued: Arc<Mutex<Vec<String>>> = Arc::default();
+fn a_save_that_runs_later_reports_its_failure_and_is_waited_for_at_exit() {
+    use std::sync::{Arc, Mutex};
+    /// A file read and written only by the saves handed over; `fail` makes a write fail.
+    #[derive(Clone, Default)]
+    struct File {
+        text: Arc<Mutex<Option<String>>>,
+        fail: Arc<Mutex<Option<String>>>,
+        reads: Arc<Mutex<usize>>,
+    }
+    impl crate::TextStore for File {
+        fn load(&mut self) -> Option<String> {
+            *self.reads.lock().unwrap() += 1;
+            self.text.lock().unwrap().clone()
+        }
+        fn save(&mut self, text: &str) -> Result<(), String> {
+            match self.fail.lock().unwrap().clone() {
+                Some(e) => Err(e),
+                None => {
+                    *self.text.lock().unwrap() = Some(text.to_string());
+                    Ok(())
+                }
+            }
+        }
+    }
+    let file = File::default();
+    let store = file.text.clone();
+    let later = file.fail.clone();
+    let queued: Arc<Mutex<Vec<crate::StoreJob>>> = Arc::default();
     let failed: Arc<Mutex<Option<String>>> = Arc::default();
     let flushed = Arc::new(Mutex::new(0));
-    // The writer's thread, run by hand: writes what was handed over, or records its failure.
+    // The writer's thread, run by hand.
     let run = {
-        let (store, later, queued, failed) = (store.clone(), later.clone(), queued.clone(), failed.clone());
+        let (file, queued, failed) = (file.clone(), queued.clone(), failed.clone());
         move || {
-            for text in queued.lock().unwrap().drain(..) {
-                match later.lock().unwrap().clone() {
-                    Some(e) => *failed.lock().unwrap() = Some(e),
-                    None => *store.lock().unwrap() = Some(text),
+            for save in queued.lock().unwrap().drain(..) {
+                if let Err(e) = save(&mut file.clone()) {
+                    *failed.lock().unwrap() = Some(e);
                 }
             }
         }
     };
     let services = crate::Services {
         load_prefs: Some(Box::new({
-            let (store, queued) = (store.clone(), queued.clone());
-            move || queued.lock().unwrap().last().cloned().or_else(|| store.lock().unwrap().clone())
+            let mut file = file.clone();
+            move || crate::TextStore::load(&mut file)
         })),
-        save_prefs: Some(Box::new({
+        save_prefs_later: Some(Box::new({
             let queued = queued.clone();
-            move |text| {
-                queued.lock().unwrap().push(text.to_string());
+            move |save| {
+                // (The newest replaces one still waiting, as the app's writer does.)
+                *queued.lock().unwrap() = vec![save];
                 Ok(())
             }
         })),
@@ -924,9 +946,11 @@ fn a_write_that_fails_after_it_was_handed_over_is_retried() {
     tick(&mut app, &egui::Context::default());
     run();
     app.run("prefs.set", json!({"values": {"interface.theme": "softDark"}})).unwrap();
-    // Handed over: nothing to wait for, and the frame didn't write.
+    // Handed over: nothing to wait for, and the frame didn't read or write the file.
+    let reads = *file.reads.lock().unwrap();
     assert_eq!(persist(&mut app, 100.0), None);
     assert_eq!(queued.lock().unwrap().len(), 1);
+    assert_eq!(*file.reads.lock().unwrap(), reads, "the frame read the file");
     assert!(!app.ui.status_error);
     // The write fails off the frame: the next frame tells the user and schedules a retry.
     *later.lock().unwrap() = Some("storage is full".into());
@@ -940,6 +964,18 @@ fn a_write_that_fails_after_it_was_handed_over_is_retried() {
     run();
     assert_eq!(stored(&store)["interface"]["theme"], "softDark");
     assert_eq!(persist(&mut app, 110.0), None, "nothing left to save");
+    // Another window writes meanwhile, and two changes here come before the save runs: the one it
+    // skips and the other window's are all kept.
+    let theirs = store.lock().unwrap().clone().unwrap().replace("\"recentFileCount\": 20", "\"recentFileCount\": 7");
+    *store.lock().unwrap() = Some(theirs);
+    app.run("prefs.set", json!({"values": {"interface.uiFontSize": "large"}})).unwrap();
+    assert_eq!(persist(&mut app, 120.0), None);
+    app.run("prefs.set", json!({"values": {"tools.showTooltips": false}})).unwrap();
+    assert_eq!(persist(&mut app, 121.0), None);
+    run();
+    let now = stored(&store);
+    assert_eq!((&now["interface"]["uiFontSize"], &now["tools"]["showTooltips"]), (&json!("large"), &json!(false)));
+    assert_eq!(now["fileHandling"]["recentFileCount"], 7, "the other window's change");
     // Closing: the last change is on disk when the exit save returns.
     app.run("prefs.set", json!({"values": {"interface.theme": "classic"}})).unwrap();
     crate::tool_memory::save_on_exit(&mut app).unwrap();
@@ -949,6 +985,29 @@ fn a_write_that_fails_after_it_was_handed_over_is_retried() {
     app.run("prefs.set", json!({"values": {"interface.theme": "pro"}})).unwrap();
     *later.lock().unwrap() = Some("storage is full".into());
     assert_eq!(crate::tool_memory::save_on_exit(&mut app), Err("storage is full".into()));
+}
+
+#[test]
+fn an_app_nobody_touches_draws_fewer_frames() {
+    let (mut app, _) = app_with_store();
+    app.services.autosave = Some(Box::new(|_, _, _, _, _, _| Ok(())));
+    let ctx = egui::Context::default();
+    let wait = |app: &mut PhotocraftApp, events: Vec<egui::Event>| {
+        // (The first passes of a context ask for another at once.)
+        for _ in 0..3 {
+            ctx.run_ui(egui::RawInput::default(), |ui| tick(app, ui.ctx())).textures_delta.clear();
+        }
+        let mut out = ctx.run_ui(egui::RawInput { events, ..Default::default() }, |ui| tick(app, ui.ctx()));
+        out.textures_delta.clear();
+        out.viewport_output[&egui::ViewportId::ROOT].repaint_delay.as_secs_f64()
+    };
+    app.prefs_rt.used_at = crate::gpu_canvas::now_ms();
+    assert_eq!(wait(&mut app, Vec::new()), 1.0);
+    app.prefs_rt.used_at = crate::gpu_canvas::now_ms() - AWAY_MS;
+    assert_eq!(wait(&mut app, Vec::new()), 5.0);
+    // Back at it: the upkeep keeps up again.
+    assert!(wait(&mut app, vec![egui::Event::PointerMoved(egui::pos2(5.0, 5.0))]) <= 1.0);
+    assert_eq!(wait(&mut app, Vec::new()), 1.0);
 }
 
 #[test]

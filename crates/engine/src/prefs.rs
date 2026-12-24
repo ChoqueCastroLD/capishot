@@ -1539,6 +1539,26 @@ impl Preferences {
     }
 }
 
+/// Everything persisted as one JSON document (see [`Session::prefs_snapshot`]). Copying it takes a
+/// moment; the tree, with some 300 KB of presets, takes long enough to be felt.
+pub struct PrefsSnapshot {
+    prefs: Preferences,
+    color: crate::color_cmds::ColorSettings,
+    presets: crate::presets::Persisted,
+}
+
+impl PrefsSnapshot {
+    pub fn value(self) -> Value {
+        let mut v = self.prefs.to_json();
+        if let Value::Object(m) = &mut v {
+            m.insert("colorSettings".into(), serde_json::to_value(&self.color).unwrap_or(Value::Null));
+            m.insert("version".into(), json!(PREFS_VERSION));
+            m.insert("presets".into(), self.presets.to_json());
+        }
+        v
+    }
+}
+
 impl Session {
     /// The current preferences.
     pub fn prefs(&self) -> &Preferences {
@@ -1580,13 +1600,12 @@ impl Session {
 
     /// [`Session::prefs_to_json`] as a JSON tree (frontends merge it with what storage holds).
     pub fn prefs_value(&self) -> Value {
-        let mut v = self.prefs().to_json();
-        if let Value::Object(m) = &mut v {
-            m.insert("colorSettings".into(), serde_json::to_value(&self.color.settings).unwrap_or(Value::Null));
-            m.insert("version".into(), json!(PREFS_VERSION));
-            m.insert("presets".into(), self.presets.to_json(self));
-        }
-        v
+        self.prefs_snapshot().value()
+    }
+
+    /// What [`Session::prefs_value`] is made from, copied, to make it on another thread.
+    pub fn prefs_snapshot(&self) -> PrefsSnapshot {
+        PrefsSnapshot { prefs: self.prefs().clone(), color: self.color.settings.clone(), presets: self.presets.persisted(self) }
     }
 
     /// Restore preferences saved by [`Session::prefs_to_json`]. Missing keys keep their

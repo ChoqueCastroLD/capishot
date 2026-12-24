@@ -194,6 +194,17 @@ fn workspace_persists_and_restores() {
     super::persist(&mut first, &ctx);
     let saved = store.lock().unwrap().clone().expect("saved");
     assert!(saved.contains("BOOM"), "{saved}");
+    // Closed right after another change: that one is saved too.
+    first.run("typer.line.next", json!({})).unwrap();
+    super::save_on_exit(&mut first);
+    assert_ne!(store.lock().unwrap().clone(), Some(saved));
+    first.run("typer.line.previous", json!({})).unwrap();
+    super::save_on_exit(&mut first);
+    // A save made on another thread says later that it failed.
+    first.services.typer_save_failed = Some(Box::new(|| Some("storage is full".into())));
+    ctx.run_ui(egui::RawInput { time: Some(4.0), ..Default::default() }, |_| {}).textures_delta.clear();
+    super::persist(&mut first, &ctx);
+    assert!(first.ui.status_error && first.ui.status.contains("storage is full"), "{}", first.ui.status);
     // A new session restores it on its first frame.
     let mut second = PhotocraftApp::new(photocraft_engine::Session::new(), services(&store));
     super::persist(&mut second, &egui::Context::default());

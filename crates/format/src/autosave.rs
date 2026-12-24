@@ -98,6 +98,8 @@ struct Mailbox {
     discard: bool,
     failure: Option<String>,
 }
+pub type LockResult = std::result::Result<std::fs::File, String>;
+type TakeLock = Box<dyn FnOnce() -> LockResult + Send>;
 /// Exactly one in-flight snapshot and one newest pending snapshot are retained.
 pub struct Autosaver {
     dir: PathBuf,
@@ -114,13 +116,21 @@ fn safe_key(key: &str) -> bool {
 }
 impl Autosaver {
     pub fn new(recovery_dir: impl Into<PathBuf>, key: &str) -> Self {
-        let dir = recovery_dir.into();
+        Self::start(recovery_dir.into(), key, None)
+    }
+    /// Its worker takes `lock` before the first checkpoint and holds it until it ends: creating
+    /// and locking a file takes the caller (the window) up to seconds on a busy disk. A lock that
+    /// can't be taken fails the checkpoint and stops the worker.
+    pub fn with_lock(recovery_dir: impl Into<PathBuf>, key: &str, lock: impl FnOnce() -> LockResult + Send + 'static) -> Self {
+        Self::start(recovery_dir.into(), key, Some(Box::new(lock)))
+    }
+    fn start(dir: PathBuf, key: &str, lock: Option<TakeLock>) -> Self {
         let key = sanitize(key);
         let shared = Arc::new((Mutex::new(Mailbox::default()), Condvar::new()));
         let state = shared.clone();
         let bundle = dir.join(format!("{key}.pcraft"));
         let sidecar = dir.join(format!("{key}.json"));
-        let spawned = std::thread::Builder::new().name(format!("autosave-{key}")).spawn(move || worker(state, bundle, sidecar));
+        let spawned = std::thread::Builder::new().name(format!("autosave-{key}")).spawn(move || worker(state, bundle, sidecar, lock));
         let handle = match spawned {
             Ok(handle) => Some(handle),
             Err(error) => {
@@ -229,7 +239,20 @@ impl Drop for Autosaver {
         self.shutdown();
     }
 }
-fn worker(shared: Arc<(Mutex<Mailbox>, Condvar)>, bundle: PathBuf, sidecar: PathBuf) {
+fn worker(shared: Arc<(Mutex<Mailbox>, Condvar)>, bundle: PathBuf, sidecar: PathBuf, lock: Option<TakeLock>) {
+    let _held = match lock.map(|take| take()).transpose() {
+        Ok(held) => held,
+        Err(error) => {
+            let mut state = shared.0.lock().unwrap_or_else(PoisonError::into_inner);
+            let revision = state.pending.take().map_or(0, |job| job.info.revision);
+            let c = AutosaveCompletion { revision, result: Err(error.clone()) };
+            state.last = Some(c.clone());
+            state.completion = Some(c);
+            // (For a request made after this.)
+            state.failure = Some(error);
+            return;
+        }
+    };
     let mut writer = PcraftWriter::new();
     let mut verified = HashMap::new();
     loop {

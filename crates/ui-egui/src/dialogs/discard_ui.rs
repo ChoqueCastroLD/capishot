@@ -137,9 +137,9 @@ pub fn guard_window_close(app: &mut PhotocraftApp, ctx: &egui::Context) {
         crate::hosted::send(ctx, egui::ViewportCommand::Focus);
         return;
     }
-    // A save or print worker must finish its external side effect before the process exits;
+    // A save, export or print worker must finish its external side effect before the process exits;
     // `jobs_ui` repeats the close after completion and keeps errors visible.
-    if app.saving() || app.printing() {
+    if app.saving() || app.exporting() || app.printing() {
         crate::hosted::send(ctx, egui::ViewportCommand::CancelClose);
         app.jobs.close_after_saves = true;
         return;

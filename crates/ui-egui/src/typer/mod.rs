@@ -543,6 +543,7 @@ pub fn persist(app: &mut PhotocraftApp, ctx: &egui::Context) {
         st.saved = if app.services.save_typer.is_some() { text_hash(&workspace_text(&app.session.typer)) } else { 0 };
     } else if app.services.save_typer.is_some() && now - st.last_check >= SAVE_EVERY && !ctx.input(|i| i.pointer.any_down()) {
         st.last_check = now;
+        let mut failed = app.services.typer_save_failed.as_mut().and_then(|failed| failed());
         // Serialised only when it changed since the last save (a compare, no JSON every second).
         let changed = app.prefs_rt.typer_saved.as_ref() != Some(&app.session.typer.state);
         let text = if changed { workspace_text(&app.session.typer) } else { String::new() };
@@ -556,12 +557,25 @@ pub fn persist(app: &mut PhotocraftApp, ctx: &egui::Context) {
             if let Some(save) = app.services.save_typer.as_mut()
                 && let Err(e) = save(&text)
             {
-                app.ui.status = format!("{}: {e}", tl!("Couldn't save the TypeR workspace"));
-                app.ui.status_error = true;
+                failed = Some(e);
             }
+        }
+        if let Some(e) = failed {
+            app.ui.status = format!("{}: {e}", tl!("Couldn't save the TypeR workspace"));
+            app.ui.status_error = true;
         }
     }
     ctx.data_mut(|d| d.insert_temp(id, st));
+}
+
+/// The last change, made less than [`SAVE_EVERY`] before the app closed.
+pub(crate) fn save_on_exit(app: &mut PhotocraftApp) {
+    if app.prefs_rt.typer_saved.as_ref().is_some_and(|saved| *saved != app.session.typer.state)
+        && let Some(save) = app.services.save_typer.as_mut()
+    {
+        app.prefs_rt.typer_saved = Some(app.session.typer.state.clone());
+        let _ = save(&workspace_text(&app.session.typer));
+    }
 }
 
 /// Load the saved TypeR workspace into a session that hasn't used TypeR yet.

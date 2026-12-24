@@ -696,7 +696,7 @@ fn queue_text(rows: &[(&'static ModelInfo, Status)]) -> String {
 /// Draws nothing while no download is queued.
 pub fn status_indicator(app: &mut PhotocraftApp, ui: &mut egui::Ui) {
     let Some(store) = app.session.ai_models() else { return };
-    let rows: Vec<(&'static ModelInfo, Status)> = models::files().into_iter().map(|m| (m, store.status(m))).filter(|(_, s)| s.is_pending()).collect();
+    let rows = store.pending();
     if rows.is_empty() {
         return;
     }

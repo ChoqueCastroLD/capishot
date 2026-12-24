@@ -3,6 +3,10 @@ use super::startup::{load, presets_store, recovery, sync_rulers};
 use super::{CheckpointStamp, EditSeen, recovery_context};
 use super::{DocId, HashSet, PhotocraftApp, Value, prefs};
 
+/// Untouched for this long, the app draws a frame for its upkeep every five seconds instead of
+/// every one: a page left open all afternoon runs the battery down.
+pub(super) const AWAY_MS: f64 = 10_000.0;
+
 /// Per-frame upkeep: theme sync, persistence, autosave and the history log.
 pub fn tick(app: &mut PhotocraftApp, ctx: &egui::Context) {
     if !app.prefs_rt.loaded {
@@ -53,8 +57,18 @@ pub fn tick(app: &mut PhotocraftApp, ctx: &egui::Context) {
         app.ui.status.clone_from(error);
         app.ui.status_error = true;
     }
+    let now = crate::gpu_canvas::now_ms();
+    if ctx.input(|i| !i.events.is_empty() || i.pointer.any_down()) || app.session.has_jobs() {
+        app.prefs_rt.used_at = now;
+    }
     if app.services.autosave.is_some() {
-        let delay = if app.prefs_rt.pending_autosaves.is_empty() && app.prefs_rt.retiring.is_empty() { 1_000 } else { 100 };
+        let delay = if !app.prefs_rt.pending_autosaves.is_empty() || !app.prefs_rt.retiring.is_empty() {
+            100
+        } else if now - app.prefs_rt.used_at < AWAY_MS {
+            1_000
+        } else {
+            5_000
+        };
         ctx.request_repaint_after(std::time::Duration::from_millis(delay));
     }
     #[cfg(not(target_arch = "wasm32"))]
@@ -110,8 +124,8 @@ fn persist_at(app: &mut PhotocraftApp, now: f64, force: bool) -> Option<f64> {
     // A write handed over earlier failed off the frame: what it carried is not saved, and
     // nothing is known of what storage holds. The retry below writes this instance's whole.
     if let Some(e) = app.services.prefs_save_failed.as_mut().and_then(|failed| failed()) {
-        let rt = &mut app.prefs_rt;
-        (rt.saved_rev, rt.saved_value, rt.saved_text, rt.saved_tree) = (rev.wrapping_sub(1), None, None, None);
+        app.prefs_rt.saved_rev = rev.wrapping_sub(1);
+        *app.prefs_rt.stored() = Stored::default();
         return Some(save_failed(app, now, rev, e));
     }
     if rev == app.prefs_rt.saved_rev {
@@ -139,13 +153,9 @@ fn persist_at(app: &mut PhotocraftApp, now: f64, force: bool) -> Option<f64> {
             return Some(due - now);
         }
     }
-    let ours = app.session.prefs_value();
-    // A change that was undone (or set a value to what it already was) leaves nothing to write.
-    let written = if app.prefs_rt.saved_value.as_ref() == Some(&ours) { Ok(()) } else { write_prefs(app, &ours) };
-    match written {
+    match write_prefs(app) {
         Ok(()) => {
             app.prefs_rt.saved_rev = rev;
-            app.prefs_rt.saved_value = Some(ours);
             app.prefs_rt.pending_since = None;
             let r = std::mem::take(&mut app.prefs_rt.save_retry);
             if r.failures > 0 {
@@ -183,35 +193,72 @@ fn save_failed(app: &mut PhotocraftApp, now: f64, rev: u64, e: String) -> f64 {
     delay
 }
 
-/// Write `ours` over the stored preferences, keeping what another instance (a second browser
-/// tab, another app window) changed there since this one last loaded or saved them.
-fn write_prefs(app: &mut PhotocraftApp, ours: &Value) -> Result<(), String> {
-    if app.services.save_prefs.is_none() {
-        return Ok(());
-    }
-    let compact = app.services.prefs_compact;
-    let to_text = |v: &Value| if compact { serde_json::to_string(v) } else { serde_json::to_string_pretty(v) };
-    let stored_text = app.services.load_prefs.as_mut().and_then(|load| load());
-    // Storage still holds what this instance last wrote (or loaded): merge into that tree as it
-    // is held, rather than parsing the text again.
-    let unchanged = stored_text.is_some() && stored_text == app.prefs_rt.saved_text;
-    let held = app.prefs_rt.saved_tree.take();
-    let stored = if unchanged && held.is_some() { held } else { stored_text.and_then(|t| serde_json::from_str::<Value>(&t).ok()) };
-    let (tree, text) = match (stored, &app.prefs_rt.saved_value) {
-        (Some(mut theirs @ Value::Object(_)), Some(base)) => {
-            let base = &without_stale_migration(base, &theirs);
-            merge_changes(base, ours, &mut theirs);
-            let text = to_text(&theirs);
-            (theirs, text)
+/// What storage held after this instance's last load or write.
+#[derive(Default)]
+pub(super) struct Stored {
+    /// This instance's preferences then: the base of the three-way merge on save.
+    pub(super) base: Option<Value>,
+    /// While storage still holds this text nothing else wrote there, and a save needs no parse.
+    pub(super) text: Option<String>,
+    /// `text` as a tree, with the keys this version doesn't know: the next save merges into it.
+    pub(super) tree: Option<Value>,
+}
+
+impl Stored {
+    /// Writes `ours` over the preferences in `store`, keeping what another instance (a second
+    /// browser tab, another app window) changed there since this one last loaded or saved them.
+    fn save(&mut self, ours: Value, compact: bool, store: &mut dyn crate::TextStore) -> Result<(), String> {
+        // A change that was undone (or set a value to what it already was) leaves nothing to write.
+        if self.base.as_ref() == Some(&ours) {
+            return Ok(());
         }
-        _ => (ours.clone(), to_text(ours)),
-    };
-    let text = text.map_err(|e| e.to_string())?;
-    let Some(save) = app.services.save_prefs.as_mut() else { return Ok(()) };
-    save(&text)?;
-    app.prefs_rt.saved_text = Some(text);
-    app.prefs_rt.saved_tree = Some(tree);
-    Ok(())
+        let to_text = |v: &Value| if compact { serde_json::to_string(v) } else { serde_json::to_string_pretty(v) };
+        let held = store.load();
+        let tree = self.tree.take().filter(|_| held.is_some() && held == self.text);
+        let theirs = tree.or_else(|| held.and_then(|t| serde_json::from_str::<Value>(&t).ok()));
+        let (tree, text) = match (theirs, &self.base) {
+            (Some(mut theirs @ Value::Object(_)), Some(base)) => {
+                let base = &without_stale_migration(base, &theirs);
+                merge_changes(base, &ours, &mut theirs);
+                let text = to_text(&theirs);
+                (theirs, text)
+            }
+            _ => (ours.clone(), to_text(&ours)),
+        };
+        let text = text.map_err(|e| e.to_string())?;
+        store.save(&text)?;
+        *self = Self { base: Some(ours), text: Some(text), tree: Some(tree) };
+        Ok(())
+    }
+}
+
+impl super::Runtime {
+    pub(super) fn stored(&self) -> std::sync::MutexGuard<'_, Stored> {
+        self.stored.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+}
+
+/// The store as [`crate::Services::load_prefs`] and [`crate::Services::save_prefs`].
+struct Here<'a>(&'a mut crate::Services);
+
+impl crate::TextStore for Here<'_> {
+    fn load(&mut self) -> Option<String> {
+        self.0.load_prefs.as_mut().and_then(|load| load())
+    }
+
+    fn save(&mut self, text: &str) -> Result<(), String> {
+        self.0.save_prefs.as_mut().map_or(Ok(()), |save| save(text))
+    }
+}
+
+/// Saves the preferences as they are now: here, or handed over to be saved off the window's thread.
+fn write_prefs(app: &mut PhotocraftApp) -> Result<(), String> {
+    let (now, stored, compact) = (app.session.prefs_snapshot(), app.prefs_rt.stored.clone(), app.services.prefs_compact);
+    let save = move |store: &mut dyn crate::TextStore| stored.lock().unwrap_or_else(std::sync::PoisonError::into_inner).save(now.value(), compact, store);
+    match app.services.save_prefs_later.as_mut() {
+        Some(later) => later(Box::new(save)),
+        None => save(&mut Here(&mut app.services)),
+    }
 }
 
 /// The save base without the shift tool switch migration (#5647) once storage already holds a
@@ -263,10 +310,8 @@ pub(super) fn merge_changes(base: &Value, ours: &Value, theirs: &mut Value) {
 /// need the result immediately. The pending revision stays unsaved when the write fails.
 pub(crate) fn save_preferences(app: &mut PhotocraftApp) -> Result<(), String> {
     let rev = app.session.prefs.rev();
-    let ours = app.session.prefs_value();
-    write_prefs(app, &ours)?;
+    write_prefs(app)?;
     app.prefs_rt.saved_rev = rev;
-    app.prefs_rt.saved_value = Some(ours);
     if let Some(id) = std::mem::take(&mut app.prefs_rt.save_retry).notice {
         app.ui.notices.retain(|n| n.id != id);
     }

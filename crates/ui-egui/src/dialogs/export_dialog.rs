@@ -1254,12 +1254,43 @@ fn quick_export_avif(app: &mut PhotocraftApp, prefs: &photocraft_engine::prefs::
     write_export(app, &doc, &f, path)
 }
 
-/// Runs Quick Export with `p` (an explicit `path`, or none for the document's folder).
+/// Runs Quick Export with `p` (an explicit `path`, or none for the document's folder), in the
+/// background: a page took seconds to compress, and half a minute to write to a slow disk.
 fn quick_export(app: &mut PhotocraftApp, p: Value) -> Result<Value, String> {
-    let r = app.run("file.export.quickExport", p)?;
+    const QUICK: &str = "file.export.quickExport";
+    if !crate::jobs_ui::exports_in_background(app) {
+        let r = app.run(QUICK, p)?;
+        return Ok(quick_exported(app, r));
+    }
+    let export = photocraft_engine::web_cmds::quick_export_of(&app.session, &p).map_err(|e| e.to_string())?;
+    let path = export.path().to_string();
+    let label = crate::i18n::fmt(tl!("Exporting {name}"), &[("name", &crate::file_open::display_name(&path))]);
+    let target = path.clone();
+    crate::jobs_ui::produce_files(
+        app,
+        &path,
+        QUICK,
+        &label,
+        move |_| {
+            let (bytes, warnings) = export.encode().map_err(|e| e.to_string())?;
+            Ok(vec![crate::jobs_ui::Produced { path: target, bytes, warnings }])
+        },
+        move |app, written| {
+            let Some((path, size, warnings)) = written.into_iter().next() else { return Ok(Value::Null) };
+            // As the command run at once: an action being recorded and the scripts that follow
+            // exports have it.
+            app.session.journal.push((QUICK.into(), p));
+            photocraft_engine::automate_cmds::fire_event(&mut app.session, "export");
+            Ok(quick_exported(app, json!({"path": path, "bytes": size, "warnings": warnings})))
+        },
+    )
+}
+
+fn quick_exported(app: &mut PhotocraftApp, r: Value) -> Value {
     let template = "Exported {path}";
     app.ui.status = crate::i18n::fmt(tl!(template), &[("path", r["path"].as_str().unwrap_or_default())]);
-    Ok(r)
+    app.ui.status_error = false;
+    r
 }
 
 #[cfg(test)]

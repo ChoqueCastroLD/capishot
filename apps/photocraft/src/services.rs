@@ -3,13 +3,15 @@
 use photocraft_codecs::{ChannelLayout, EncodeOptions, Image};
 use photocraft_doc::Document;
 use photocraft_ui_egui::telemetry;
-use photocraft_ui_egui::{FileDialogAnswer, FileDialogReply, FileDialogRequest, Services};
+use photocraft_ui_egui::{FileDialogAnswer, FileDialogReply, FileDialogRequest, Services, TextStore};
 use std::cell::{Cell, RefCell};
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::rc::Rc;
 use std::sync::Arc;
+
+use crate::prefs_writer::Writer;
 
 #[cfg(test)]
 mod recovery_tests;
@@ -348,6 +350,23 @@ pub fn typer_file() -> Option<PathBuf> {
     config_dir().map(|d| d.join("TypeR").join("workspace.json"))
 }
 
+/// A text file in the settings directory, durably replaced on each save.
+struct SettingsFile(fn() -> Option<PathBuf>);
+
+impl TextStore for SettingsFile {
+    fn load(&mut self) -> Option<String> {
+        std::fs::read_to_string((self.0)()?).ok()
+    }
+
+    fn save(&mut self, text: &str) -> Result<(), String> {
+        let path = (self.0)().ok_or("no config directory")?;
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+        }
+        write_atomic(&path, text.as_bytes())
+    }
+}
+
 /// The brush preset store (one file per preset group plus tip bitmaps; see
 /// `photocraft_engine::preset_store`).
 pub fn presets_dir() -> Option<PathBuf> {
@@ -665,7 +684,8 @@ fn update_transport(_flatpak_id: Option<&std::ffi::OsStr>) -> Option<photocraft_
 pub fn native(automation: Option<photocraft_automation::AuthorizedWorkspace>) -> Services {
     let clip: Rc<RefCell<Option<arboard::Clipboard>>> = Rc::default();
     let clip_unreadable: Rc<Cell<bool>> = Rc::default();
-    let prefs_writer = crate::prefs_writer::PrefsWriter::new(|text| write_atomic(&prefs_file().ok_or("no config directory")?, text.as_bytes()));
+    let prefs_writer = Writer::new(SettingsFile(prefs_file));
+    let typer_writer = Writer::new(SettingsFile(typer_file));
     let automation_read = automation.clone().map(|workspace| {
         Box::new(move |path: &str| {
             let bytes = workspace.read(path).map_err(|error| error.to_string())?;
@@ -720,6 +740,7 @@ pub fn native(automation: Option<photocraft_automation::AuthorizedWorkspace>) ->
         save_file: Some(Arc::new(save_file)),
         file_dialog: Some(Box::new(show_file_dialog)),
         write: Some(Box::new(|path: &str, bytes: &[u8]| write_atomic(Path::new(path), bytes))),
+        write_anywhere: Some(Arc::new(|path: &str, bytes: &[u8]| write_atomic(Path::new(path), bytes))),
         file_stamp: Some(Arc::new(|path: &str| {
             // Follows a symlink, as Save writes through it to the file it points at.
             let meta = std::fs::metadata(path).ok()?;
@@ -791,35 +812,38 @@ pub fn native(automation: Option<photocraft_automation::AuthorizedWorkspace>) ->
             })
         }),
         clipboard_unreadable: Some(Box::new(move || clip_unreadable.get())),
-        // The text on its way to the file, when one is: the file itself is a write behind then.
-        load_prefs: Some(Box::new({
-            let writer = prefs_writer.clone();
-            move || writer.latest().or_else(|| std::fs::read_to_string(prefs_file()?).ok())
-        })),
+        load_prefs: Some(Box::new(|| SettingsFile(prefs_file).load())),
         photoshop_shortcuts: Some(Box::new(|| crate::photoshop_settings::live_keyboard_shortcuts(&|k| std::env::var_os(k)))),
-        // Each write is a durable file replace, 300 ms to over a second on Windows (usage
-        // statistics: `prefs.persist`, 0.13.25): made off the window's thread (`prefs_writer`).
-        save_prefs: Some(Box::new({
+        // Each save reads, merges and durably replaces the file, 300 ms to over a second on Windows
+        // (usage statistics: `prefs.persist`): made off the window's thread (`prefs_writer`).
+        save_prefs_later: Some(Box::new({
             let writer = prefs_writer.clone();
-            move |text: &str| writer.save(text)
+            move |save| writer.save(save)
         })),
         prefs_save_failed: Some(Box::new({
             let writer = prefs_writer.clone();
             move || writer.take_failure()
         })),
-        prefs_flush: Some(Box::new(move || prefs_writer.flush())),
-        // A burst of changes (switching tools, dragging a panel) is merged and handed over once,
+        prefs_flush: Some(Box::new({
+            let typer = typer_writer.clone();
+            move || {
+                prefs_writer.flush();
+                typer.flush();
+            }
+        })),
+        // A burst of changes (switching tools, dragging a panel) is handed over once,
         // a second after it. Pending changes are written when the app closes
         // (`tool_memory::save_on_exit`).
         prefs_debounce_s: 1.0,
-        load_typer: Some(Box::new(|| std::fs::read_to_string(typer_file()?).ok())),
-        save_typer: Some(Box::new(|text: &str| {
-            let path = typer_file().ok_or("no config directory")?;
-            if let Some(dir) = path.parent() {
-                std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+        load_typer: Some(Box::new(|| SettingsFile(typer_file).load())),
+        save_typer: Some(Box::new({
+            let writer = typer_writer.clone();
+            move |text: &str| {
+                let text = text.to_string();
+                writer.save(Box::new(move |file| file.save(&text)))
             }
-            write_atomic(&path, text.as_bytes())
         })),
+        typer_save_failed: Some(Box::new(move || typer_writer.take_failure())),
         system_theme: crate::appearance::service(),
         append_text: Some(Box::new(|path: &str, text: &str| {
             use std::io::Write;

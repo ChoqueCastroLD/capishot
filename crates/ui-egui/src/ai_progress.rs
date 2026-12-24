@@ -263,11 +263,7 @@ fn downloading(app: &PhotocraftApp) -> Option<(&'static photocraft_ai::catalog::
     if app.ui.ai_models.open {
         return None;
     }
-    let store = app.session.ai_models()?;
-    photocraft_ai::models::files().into_iter().find_map(|m| match store.status(m) {
-        s @ photocraft_ai::models::Status::Downloading { .. } => Some((m, s)),
-        _ => None,
-    })
+    app.session.ai_models()?.pending().into_iter().find(|(_, s)| matches!(s, photocraft_ai::models::Status::Downloading { .. }))
 }
 
 /// What the card shows this frame.

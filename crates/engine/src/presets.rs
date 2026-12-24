@@ -121,7 +121,7 @@ impl Default for PresetState {
 
 /// What persists (user-visible preset sets, not transient panel state).
 #[derive(Serialize, Deserialize)]
-struct Persisted {
+pub(crate) struct Persisted {
     #[serde(default)]
     gradients: Option<Vec<Group<gradients::GradientPreset>>>,
     #[serde(default)]
@@ -152,10 +152,20 @@ struct Persisted {
     contours: Option<Value>,
 }
 
-impl PresetState {
+impl Persisted {
     /// JSON saved with the preferences (`"presets"` key).
+    pub(crate) fn to_json(&self) -> Value {
+        serde_json::to_value(self).unwrap_or(Value::Null)
+    }
+}
+
+impl PresetState {
     pub fn to_json(&self, s: &Session) -> Value {
-        let p = Persisted {
+        self.persisted(s).to_json()
+    }
+
+    pub(crate) fn persisted(&self, s: &Session) -> Persisted {
+        Persisted {
             gradients: Some(self.gradients.clone()),
             gradient: Some(self.gradient.clone()),
             styles: Some(self.styles.clone()),
@@ -169,8 +179,7 @@ impl PresetState {
             layer_defaults: Some(self.layer_defaults.clone()),
             swatches: Some(self.swatches.clone()),
             contours: Some(crate::contour_lib_cmds::to_json(&self.contours)),
-        };
-        serde_json::to_value(p).unwrap_or(Value::Null)
+        }
     }
 }
 

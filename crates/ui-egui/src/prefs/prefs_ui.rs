@@ -31,14 +31,8 @@ pub struct Runtime {
     loaded: bool,
     /// Preferences revision last written to storage (or loaded from it).
     saved_rev: u64,
-    /// This instance's preferences as of `saved_rev`: the base of the three-way merge on save.
-    saved_value: Option<Value>,
-    /// The text storage held after this instance's last load or write: while storage still
-    /// holds it, nothing else wrote there and a save needs no merge (no parse of the stored text).
-    saved_text: Option<String>,
-    /// `saved_text` as a tree (what storage holds, keys this version doesn't know included): the
-    /// next write merges into it in place instead of parsing the stored text again.
-    saved_tree: Option<Value>,
+    /// Shared with the save handed over, which runs on another thread ([`save::Stored`]).
+    stored: std::sync::Arc<std::sync::Mutex<save::Stored>>,
     /// Debounce (`Services::prefs_debounce_s`): the revision last seen, when it changed, and
     /// when the oldest unsaved change was seen.
     seen_rev: u64,
@@ -48,6 +42,8 @@ pub struct Runtime {
     pub(crate) typer_saved: Option<photocraft_typer::State>,
     save_retry: SaveRetry,
     next_autosave_ms: f64,
+    /// When somebody last touched the app, or a job ran (`now_ms`).
+    used_at: f64,
     recovery_started: bool,
     #[cfg(not(target_arch = "wasm32"))]
     discovery_pending: Option<JobId>,
@@ -171,7 +167,7 @@ use fields::{
 use graphics::{gpu_status_rows, rendering_mode_value};
 use save::SaveRetry;
 #[cfg(test)]
-use save::{SAVE_RETRY_MAX_S, SAVE_RETRY_S, merge_changes, persist};
+use save::{AWAY_MS, SAVE_RETRY_MAX_S, SAVE_RETRY_S, merge_changes, persist};
 /// See [`Runtime::edits`].
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct EditSeen {

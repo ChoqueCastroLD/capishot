@@ -163,6 +163,7 @@ pub(crate) fn save_on_exit(app: &mut PhotocraftApp) -> Result<(), String> {
     let ctx = egui::Context::default();
     crate::last_brush::persist(app, &ctx);
     persist(app, &ctx);
+    crate::typer::save_on_exit(app);
     crate::prefs_ui::save_preferences(app)?;
     // Where the write is made off this thread, the app closes once it is on disk.
     if let Some(flush) = app.services.prefs_flush.as_mut() {

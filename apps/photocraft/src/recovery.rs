@@ -1,7 +1,7 @@
 //! Desktop recovery ownership. Reading a snapshot never retires it; only a
 //! explicit document close/discard asks the manager to retire it.
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -79,27 +79,31 @@ impl RecoveryManager {
         RecoveryBatch { documents, errors }
     }
 
-    /// OS locks disappear on crash; a second running app cannot overwrite this checkpoint.
+    /// Holds `key`'s lock here (a checkpoint found on disk); a page's own is held by its worker.
     fn lock_key(&mut self, key: &str) -> Result<(), String> {
-        if self.locks.contains_key(key) {
+        if self.locks.contains_key(key) || self.owned.values().any(|owner| owner.key == key) {
             return Ok(());
         }
         let Some(dir) = &self.dir else {
             return Ok(());
         };
-        let locks = dir.join(".locks");
-        std::fs::create_dir_all(&locks).map_err(|e| e.to_string())?;
-        if std::fs::symlink_metadata(&locks).map_err(|e| e.to_string())?.file_type().is_symlink() {
-            return Err("Recovery lock directory is a symlink".into());
-        }
-        let path = locks.join(format!("{key}.lock"));
-        if std::fs::symlink_metadata(&path).is_ok_and(|m| m.file_type().is_symlink()) {
-            return Err("Recovery lock file is a symlink".into());
-        }
-        let file = std::fs::OpenOptions::new().read(true).write(true).create(true).truncate(false).open(path).map_err(|e| e.to_string())?;
-        file.try_lock().map_err(|e| format!("Recovery checkpoint is in use or cannot be locked: {e}"))?;
+        let file = take_lock(dir, key)?;
         self.locks.insert(key.to_owned(), file);
         Ok(())
+    }
+
+    fn saver<'a>(owner: &'a mut Owned, dir: &Path, locks: &HashMap<String, std::fs::File>) -> &'a Autosaver {
+        if owner.saver.as_ref().is_some_and(Autosaver::is_finished) {
+            owner.saver = None;
+        }
+        let key = &owner.key;
+        owner.saver.get_or_insert_with(|| {
+            if locks.contains_key(key) {
+                return Autosaver::new(dir, key);
+            }
+            let (locks_in, name) = (dir.to_owned(), key.clone());
+            Autosaver::with_lock(dir, key, move || take_lock(&locks_in, &name))
+        })
     }
 
     fn claim(&mut self, id: u64, inherited: Option<&str>) -> Result<(), String> {
@@ -124,7 +128,9 @@ impl RecoveryManager {
                 format!("{}-{}", self.prefix, self.next_key)
             }
         };
-        self.lock_key(&key)?;
+        if inherited.is_some() {
+            self.lock_key(&key)?;
+        }
         self.owned.insert(id, Owned { key, saver: None, retiring: false });
         Ok(())
     }
@@ -144,11 +150,7 @@ impl RecoveryManager {
         if owner.retiring {
             return Err("Recovery cleanup is still finishing".into());
         }
-        if owner.saver.as_ref().is_some_and(Autosaver::is_finished) {
-            owner.saver = None;
-        }
-        let saver = owner.saver.get_or_insert_with(|| Autosaver::new(&dir, &owner.key));
-        saver.request_checkpoint_with_context(doc.clone(), history, revision, path.map(str::to_owned), Default::default(), context)
+        Self::saver(owner, &dir, &self.locks).request_checkpoint_with_context(doc.clone(), history, revision, path.map(str::to_owned), Default::default(), context)
     }
 
     pub(crate) fn poll(&mut self) -> Vec<AutosaveCompletion> {
@@ -192,14 +194,26 @@ impl RecoveryManager {
         if owner.retiring {
             return Ok(());
         }
-        if owner.saver.as_ref().is_some_and(Autosaver::is_finished) {
-            owner.saver = None;
-        }
-        let saver = owner.saver.get_or_insert_with(|| Autosaver::new(dir, &owner.key));
-        saver.begin_discard()?;
+        Self::saver(owner, &dir, &self.locks).begin_discard()?;
         owner.retiring = true;
         Ok(())
     }
+}
+
+/// OS locks disappear on crash; a second running app cannot overwrite this checkpoint.
+fn take_lock(dir: &Path, key: &str) -> Result<std::fs::File, String> {
+    let locks = dir.join(".locks");
+    std::fs::create_dir_all(&locks).map_err(|e| e.to_string())?;
+    if std::fs::symlink_metadata(&locks).map_err(|e| e.to_string())?.file_type().is_symlink() {
+        return Err("Recovery lock directory is a symlink".into());
+    }
+    let path = locks.join(format!("{key}.lock"));
+    if std::fs::symlink_metadata(&path).is_ok_and(|m| m.file_type().is_symlink()) {
+        return Err("Recovery lock file is a symlink".into());
+    }
+    let file = std::fs::OpenOptions::new().read(true).write(true).create(true).truncate(false).open(path).map_err(|e| e.to_string())?;
+    file.try_lock().map_err(|e| format!("Recovery checkpoint is in use or cannot be locked: {e}"))?;
+    Ok(file)
 }
 
 #[cfg(test)]
@@ -296,6 +310,38 @@ mod tests {
         manager.queue(&doc, History::default().checkpoint(), 2, None, None, serde_json::Value::Null).unwrap();
         assert!(completed(&mut manager, false).result.is_ok());
         assert_eq!(manager.recover().documents.pop().unwrap().document, *doc);
+    }
+
+    /// Taking a page's lock held the window for up to seconds at its first checkpoint.
+    #[test]
+    fn the_first_checkpoint_does_no_file_work_here_and_a_lock_that_fails_is_its_error() {
+        let dir = Temp::new();
+        let doc = document();
+        // Nothing can be created in `.locks`: a file.
+        std::fs::write(dir.0.join(".locks"), b"").unwrap();
+        let mut manager = RecoveryManager::new(Some(dir.0.clone()));
+        let queue = |manager: &mut RecoveryManager, revision| manager.queue(&doc, History::default().checkpoint(), revision, None, None, serde_json::Value::Null);
+        // (Told here when the worker had already failed, else as the checkpoint's result.)
+        let told = queue(&mut manager, 1).is_err() || completed(&mut manager, false).result.is_err();
+        assert!(told, "the lock's error is the checkpoint's");
+        std::fs::remove_file(dir.0.join(".locks")).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while queue(&mut manager, 2).is_err() {
+            assert!(Instant::now() < deadline, "the retry takes the lock again");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let done = loop {
+            let c = completed(&mut manager, false);
+            if c.revision == 2 {
+                break c;
+            }
+        };
+        assert!(done.result.is_ok(), "{:?}", done.result);
+        // It is held while the page is open: another app leaves the checkpoint alone.
+        let mut other = RecoveryManager::new(Some(dir.0.clone()));
+        assert!(other.recover().documents.is_empty());
+        drop(manager);
+        assert_eq!(other.recover().documents.len(), 1);
     }
 
     #[test]

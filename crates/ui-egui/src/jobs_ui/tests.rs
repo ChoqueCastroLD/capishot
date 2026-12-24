@@ -2,7 +2,7 @@
 //! rendering frames while a slow job runs, shows the status-bar progress and the modal progress
 //! dialog, and Esc / Cancel leave the document unchanged.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
@@ -1723,4 +1723,69 @@ fn a_crop_is_a_job_and_the_view_fits_when_it_lands() {
     land_jobs(&mut app, &ctx);
     assert_eq!(app.session.active().unwrap().doc.size, photocraft_geom::Size::new(200, 150));
     assert_eq!(app.ui.crop_rect, Some([10.0, 10.0, 100.0, 100.0]));
+}
+
+/// A disk whose writes wait for `go`, and say which thread made them.
+#[derive(Clone, Default)]
+struct Disk {
+    go: Arc<AtomicBool>,
+    written: Arc<Mutex<Vec<(String, Vec<u8>, std::thread::ThreadId)>>>,
+}
+
+fn page_to_export(disk: &Disk) -> Harness<'static, PhotocraftApp> {
+    let mut h = app_harness();
+    let disk = disk.clone();
+    let app = h.state_mut();
+    app.services.write_anywhere = Some(Arc::new(move |path: &str, bytes: &[u8]| {
+        while !disk.go.load(Ordering::Relaxed) {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        disk.written.lock().unwrap().push((path.into(), bytes.to_vec(), std::thread::current().id()));
+        Ok(())
+    }));
+    app.run("prefs.set", json!({"values": {"export.quickExportLocation": "sameFolder"}})).unwrap();
+    app.session.active_mut().unwrap().path = Some("/tmp/photocraft-test/page.psd".into());
+    h
+}
+
+/// Quick Export compressed and wrote the page on the window's thread: 7 s on a slow PC, 30 s to a
+/// slow disk, for every page of a chapter.
+#[test]
+fn a_quick_export_never_holds_the_window_and_is_written_before_it_closes() {
+    let _lang = crate::i18n::language_scope(crate::i18n::Lang::EN);
+    let disk = Disk::default();
+    let mut h = page_to_export(&disk);
+    let r = crate::export_dialog::quick_export_png(h.state_mut()).unwrap();
+    assert_eq!(r["pending"], true);
+    let (frames, _) = frames_for_at_least(&mut h, 300, 4);
+    assert!(frames >= 4, "only {frames} frames while exporting");
+    let st = h.state_mut().session.active_mut().unwrap();
+    st.saved_revision = st.revision;
+    assert!(press_window_close(h.state_mut()), "the close waits for the export");
+    disk.go.store(true, Ordering::Relaxed);
+    step_until(&mut h, |a| !a.exporting());
+    let written = disk.written.lock().unwrap();
+    assert_eq!(written.iter().map(|w| w.0.as_str()).collect::<Vec<_>>(), ["/tmp/photocraft-test/page.png"]);
+    assert_ne!(written[0].2, std::thread::current().id(), "written on the window's thread");
+    assert!(!h.state().jobs.close_after_saves, "then the held close is repeated");
+    assert_eq!(h.state().ui.status, "Exported /tmp/photocraft-test/page.png");
+    assert_eq!(h.state().session.journal.last().map(|s| s.0.as_str()), Some("file.export.quickExport"), "an action records it");
+}
+
+#[test]
+fn of_two_exports_of_a_page_the_newest_is_what_stays() {
+    let _lang = crate::i18n::language_scope(crate::i18n::Lang::EN);
+    let disk = Disk::default();
+    let mut h = page_to_export(&disk);
+    crate::export_dialog::quick_export_png(h.state_mut()).unwrap();
+    h.run_steps(2);
+    // A typo seen and corrected before the first one is on disk.
+    h.state_mut().session.execute("edit.fill", json!({"color": "#336699"})).unwrap();
+    crate::export_dialog::quick_export_png(h.state_mut()).unwrap();
+    h.run_steps(2);
+    assert!(!h.state().ui.status.contains("Cancelled"), "{}", h.state().ui.status);
+    disk.go.store(true, Ordering::Relaxed);
+    step_until(&mut h, |a| !a.exporting());
+    let now = photocraft_engine::web_cmds::quick_export_of(&h.state().session, &json!({})).unwrap().encode().unwrap().0;
+    assert!(disk.written.lock().unwrap().last().unwrap().1 == now, "the older page was written over the newer");
 }

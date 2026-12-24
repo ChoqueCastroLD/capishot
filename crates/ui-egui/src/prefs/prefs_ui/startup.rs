@@ -1,3 +1,4 @@
+use super::save::Stored;
 use super::{CheckpointStamp, RecoveryContext};
 use super::{JobEvent, JobOutcome, PhotocraftApp, Started, Value, json, prefs};
 
@@ -29,6 +30,7 @@ pub fn load(app: &mut PhotocraftApp) {
     app.prefs_rt.loaded = true;
     let mut invalid = Vec::new();
     let mut stored = None;
+    let mut held = Stored::default();
     let has_store = app.services.load_prefs.is_some();
     let saved = app.services.load_prefs.as_mut().and_then(|f| f());
     // A first launch (storage but no saved preferences yet) starts on Studio (Dark). Saved
@@ -40,8 +42,7 @@ pub fn load(app: &mut PhotocraftApp) {
         });
     }
     if let Some(text) = saved {
-        app.prefs_rt.saved_text = Some(text.clone());
-        app.prefs_rt.saved_tree = serde_json::from_str(&text).ok();
+        held = Stored { base: None, text: Some(text.clone()), tree: serde_json::from_str(&text).ok() };
         match app.session.load_prefs_json(&text) {
             Ok(found) => {
                 invalid = found;
@@ -62,10 +63,11 @@ pub fn load(app: &mut PhotocraftApp) {
     app.sync_recent();
     app.prefs_rt.saved_rev = app.session.prefs.rev();
     let loaded = app.session.prefs_value();
-    app.prefs_rt.saved_value = Some(match stored {
+    held.base = Some(match stored {
         Some(stored) => stored_base(&loaded, &stored),
         None => loaded,
     });
+    *app.prefs_rt.stored() = held;
     if !invalid.is_empty() {
         repair_invalid(app, &invalid);
     }
@@ -102,7 +104,7 @@ fn stored_base(loaded: &Value, stored: &Value) -> Value {
 /// base holds the unreadable values, so the three-way merge sees them as changed here and
 /// replaces (or removes) exactly those, keeping everything else in the stored file.
 fn repair_invalid(app: &mut PhotocraftApp, invalid: &[prefs::InvalidPref]) {
-    if let Some(base) = app.prefs_rt.saved_value.as_mut() {
+    if let Some(base) = app.prefs_rt.stored().base.as_mut() {
         for bad in invalid {
             let Some((key, parent)) = bad.keys.split_last() else {
                 continue;

@@ -332,26 +332,40 @@ pub(crate) struct Produced {
 pub(crate) type Written = Vec<(String, usize, Vec<String>)>;
 type FilesDone = Box<dyn FnOnce(&mut PhotocraftApp, Written) -> Result<Value, String>>;
 
-/// A background export ([`produce_files`]) still encoding.
+/// What the worker of [`produce_files`] leaves: the files, or what it wrote itself
+/// ([`crate::Services::write_anywhere`]).
+enum Made {
+    Files(Vec<Produced>),
+    Written(Written),
+}
+
+/// A background export ([`produce_files`]) still encoding or writing.
 pub(crate) struct FilesJob {
     job: JobId,
     stats: SaveStats,
-    files: Arc<wasm_sync::Mutex<Option<Vec<Produced>>>>,
+    made: Arc<wasm_sync::Mutex<Option<Made>>>,
     done: Option<FilesDone>,
+    /// The same file was exported again: this one is dropped without a word.
+    replaced: bool,
 }
 
-/// Encode files in the background (a worker natively and in the browser threads build, inline in
-/// the single-threaded build), with the job's progress and Esc to cancel; then, on this thread,
-/// hand each to the platform writer ([`crate::Services::write`]) and finish with `done`. Exports
-/// and compiles that used to encode and write in one go on the UI thread go through here, so a
-/// big page never freezes the window. Returns `done`'s result when it ran at once, else
-/// `{"job", "pending"}`.
+/// Held while an export is made and written: a chapter exported page by page has one page's pixels
+/// in memory at a time, and of two exports of a file the newer lands last. Not in the browser: its
+/// jobs share the worker pool, where waiting for a lock can stop the job that holds it.
+static EXPORTING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 /// Whether [`produce_files`] encodes in the background here (else callers keep their inline path
 /// through [`crate::Services::export`]).
 pub(crate) fn exports_in_background(app: &PhotocraftApp) -> bool {
     app.background_jobs || POOL_THREADS
 }
 
+/// Encode files in the background (a worker natively and in the browser threads build, inline in
+/// the single-threaded build), with the job's progress and Esc to cancel, and write them there
+/// ([`crate::Services::write_anywhere`]) or hand each to the platform writer on this thread
+/// ([`crate::Services::write`]); then finish with `done`. Exports and compiles that used to encode
+/// and write in one go on the UI thread go through here, so a big page or a slow disk never
+/// freezes the window. Returns `done`'s result when it ran at once, else `{"job", "pending"}`.
 pub(crate) fn produce_files(
     app: &mut PhotocraftApp,
     path: &str,
@@ -363,33 +377,54 @@ pub(crate) fn produce_files(
     let stats = SaveStats::of(app, path);
     // Background jobs off (tests, action playback): here and now, as before.
     if !app.background_jobs && !POOL_THREADS {
-        let files = work(&JobCtx::default());
+        let files = work(&JobCtx::default()).map(Made::Files);
         return finish_produced(app, &stats, files).and_then(|w| done(app, w));
     }
-    let slot: Arc<wasm_sync::Mutex<Option<Vec<Produced>>>> = Arc::default();
-    let out = Arc::clone(&slot);
+    let older: Vec<JobId> = app.jobs.files.iter_mut().filter(|f| f.stats.path == path).map(|f| (f.replaced = true, f.job).1).collect();
+    for job in older {
+        app.session.cancel_job(job);
+    }
+    let slot: Arc<wasm_sync::Mutex<Option<Made>>> = Arc::default();
+    let (out, write) = (Arc::clone(&slot), app.services.write_anywhere.clone());
     let started = app.session.start_job(
         command,
         json!({}),
         label,
         false,
         move |ctx| {
-            work(ctx).map_err(|e| if ctx.check().is_err() { photocraft_engine::EngineError::Cancelled } else { photocraft_engine::EngineError::Other(e) })
+            use photocraft_engine::EngineError;
+            let cancelled = || ctx.check().is_err();
+            let _alone = write.as_ref().map(|_| EXPORTING.lock().unwrap_or_else(std::sync::PoisonError::into_inner));
+            if cancelled() {
+                return Err(EngineError::Cancelled);
+            }
+            let files = work(ctx).map_err(|e| if cancelled() { EngineError::Cancelled } else { EngineError::Other(e) })?;
+            let Some(write) = write else { return Ok(Made::Files(files)) };
+            let mut written = Vec::with_capacity(files.len());
+            for f in files {
+                if cancelled() {
+                    return Err(EngineError::Cancelled);
+                }
+                write(&f.path, &f.bytes).map_err(EngineError::Other)?;
+                written.push((f.path, f.bytes.len(), f.warnings));
+            }
+            Ok(Made::Written(written))
         },
-        move |_, files: Vec<Produced>| {
-            let paths: Vec<&str> = files.iter().map(|f| f.path.as_str()).collect();
+        move |_, made: Made| {
+            let paths: Vec<&str> = match &made {
+                Made::Files(files) => files.iter().map(|f| f.path.as_str()).collect(),
+                Made::Written(files) => files.iter().map(|f| f.0.as_str()).collect(),
+            };
             let v = json!({"files": paths});
-            *out.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(files);
+            *out.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(made);
             Ok(v)
         },
     );
+    let made = |slot: &wasm_sync::Mutex<Option<Made>>| slot.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take().unwrap_or(Made::Files(Vec::new()));
     match started.map_err(|e| e.to_string())? {
-        Started::Done(_) => {
-            let files = slot.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take().unwrap_or_default();
-            finish_produced(app, &stats, Ok(files)).and_then(|w| done(app, w))
-        }
+        Started::Done(_) => finish_produced(app, &stats, Ok(made(&slot))).and_then(|w| done(app, w)),
         Started::Job(job) => {
-            app.jobs.files.push(FilesJob { job, stats, files: slot, done: Some(Box::new(done)) });
+            app.jobs.files.push(FilesJob { job, stats, made: slot, done: Some(Box::new(done)), replaced: false });
             app.jobs.last_started = Some(job);
             app.ui.status.clear();
             app.ui.status_error = false;
@@ -440,13 +475,16 @@ impl SaveStats {
     }
 }
 
-/// Writes what a background export produced (or reports why it failed) and counts it.
-fn finish_produced(app: &mut PhotocraftApp, stats: &SaveStats, files: Result<Vec<Produced>, String>) -> Result<Written, String> {
-    let files = files.inspect_err(|e| stats.report(app, &stats.path, Err(e)))?;
-    let paths: Vec<String> = files.iter().map(|f| f.path.clone()).collect();
-    let r = write_produced(app, files);
+/// Writes what a background export produced, unless its worker did (or reports why it failed),
+/// and counts it.
+fn finish_produced(app: &mut PhotocraftApp, stats: &SaveStats, made: Result<Made, String>) -> Result<Written, String> {
+    let r = match made {
+        Ok(Made::Files(files)) => write_produced(app, files),
+        Ok(Made::Written(written)) => Ok(written),
+        Err(e) => Err(e),
+    };
     match &r {
-        Ok(_) => paths.iter().for_each(|p| stats.report(app, p, Ok(()))),
+        Ok(written) => written.iter().for_each(|(p, ..)| stats.report(app, p, Ok(()))),
         Err(e) => stats.report(app, &stats.path, Err(e)),
     }
     r
@@ -462,24 +500,28 @@ fn write_produced(app: &mut PhotocraftApp, files: Vec<Produced>) -> Result<Writt
     Ok(written)
 }
 
-/// A [`produce_files`] job ended: write its files and finish, or report why not. True when the
-/// event was one.
+/// A [`produce_files`] job ended: write its files and finish, or report why not, without closing
+/// the window over an error. True when the event was one.
 fn on_files_event(app: &mut PhotocraftApp, e: &JobEvent) -> bool {
     let Some(at) = app.jobs.files.iter().position(|f| f.job == e.id) else { return false };
     let mut f = app.jobs.files.remove(at);
     match &e.outcome {
         JobOutcome::Done(_) => {
-            let files = f.files.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take().unwrap_or_default();
-            let r = finish_produced(app, &f.stats, Ok(files)).and_then(|w| f.done.take().map_or(Ok(Value::Null), |done| done(app, w)));
+            let made = f.made.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take().unwrap_or(Made::Files(Vec::new()));
+            let r = finish_produced(app, &f.stats, Ok(made)).and_then(|w| f.done.take().map_or(Ok(Value::Null), |done| done(app, w)));
             if let Err(err) = r {
+                app.jobs.close_after_saves = false;
                 notices::error(app, err);
             }
         }
         JobOutcome::Failed(err) => {
+            app.jobs.close_after_saves = false;
             f.stats.report(app, &f.stats.path, Err(err));
             notices::error(app, format!("{}: {err}", e.label));
         }
+        JobOutcome::Cancelled if f.replaced => {}
         JobOutcome::Cancelled => {
+            app.jobs.close_after_saves = false;
             app.ui.status = crate::i18n::fmt(tl!("Cancelled {label}"), &[("label", &e.label)]);
             app.ui.status_error = false;
         }
@@ -1064,10 +1106,10 @@ fn finish_save(app: &mut PhotocraftApp, ctx: &egui::Context, save: SaveJob, labe
 }
 
 /// Forget saves whose job ended and whose worker has returned; repeat a held window close once
-/// no save worker is left.
+/// no save worker or export is left.
 fn close_after_saves(app: &mut PhotocraftApp, ctx: &egui::Context) {
     app.jobs.saves.retain(|s| !(s.ended && s.state.finished()));
-    if !app.saving() && !app.printing() && std::mem::take(&mut app.jobs.close_after_saves) {
+    if !app.saving() && !app.exporting() && !app.printing() && std::mem::take(&mut app.jobs.close_after_saves) {
         crate::hosted::send(ctx, egui::ViewportCommand::Close);
     }
 }
@@ -1234,6 +1276,7 @@ fn on_event(app: &mut PhotocraftApp, ctx: &egui::Context, e: JobEvent) {
     // An AI run's end: "Done" or its error on the progress card.
     let ai_error = crate::ai_progress::on_event(app, ctx, &e);
     if on_files_event(app, &e) {
+        close_after_saves(app, ctx);
         return;
     }
     if crate::tools::bubble_text_ui::on_job_event(app, &e) {

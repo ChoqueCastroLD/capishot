@@ -292,9 +292,9 @@ use prefs::pressure_curve_ui;
 pub use services::{
     AppendTextFn, AutomationCommandFn, AutomationOpenPcraftFn, AutomationReadFn, AutomationWriteFn, AutosaveCompletion, AutosaveFn, CapsLockFn, CaptionStyleFn,
     ClipboardGetFn, ClipboardRefreshFn, ClipboardSetFn, ClipboardUnreadableFn, CursorPosFn, DiscardAutosaveFn, DiscoverRecoveryFn, DownloadStream,
-    DownloadStreamFn, EncodePngFn, ExportFn, ExportSettings, FileSavedFn, FileStamp, FileStampFn, FormatChoices, ImportFn, Inbox, LoadTextFn, OpenUrlFn,
+    DownloadStreamFn, EncodePngFn, ExportFn, ExportSettings, FileSavedFn, FileStamp, FileStampFn, FormatChoices, HandOverFn, ImportFn, Inbox, LoadTextFn, OpenUrlFn,
     OsEventsFn, PhotoshopShortcutsFn, PollAutosaveFn, QuitFn, RecoverFn, Recoverable, RecoveredDocument, RecoveryBatch, RecoveryDiscovery, RightButtonDownFn,
-    SameFileFn, SaveFileFn, SaveTextFn, Services, SystemThemeFn, WindowFrameFn, WriteFn, WritesInPlaceFn,
+    SameFileFn, SaveFileFn, SaveTextFn, Services, StoreJob, SystemThemeFn, TextStore, WindowFrameFn, WriteAnywhereFn, WriteFn, WritesInPlaceFn,
 };
 pub(crate) use services::{SAVE_OPTIONS_OPEN, avif_writable, export_formats, saved_revision_after_write};
 pub use text::bidi_text;
