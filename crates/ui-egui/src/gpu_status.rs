@@ -421,6 +421,8 @@ pub fn show_fallback(app: &mut PhotocraftApp, ctx: &egui::Context) {
     let mut choice = None;
     egui::Window::new(tl!("Switched to CPU rendering"))
         .id(egui::Id::unique("gpu-fallback-warning"))
+        // Over the panels a page opened after it brings (the Properties card hid its buttons).
+        .order(egui::Order::Foreground)
         .collapsible(false)
         .resizable(false)
         .default_width(440.0)
