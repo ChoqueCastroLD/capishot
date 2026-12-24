@@ -262,6 +262,20 @@ struct Shared {
     install_id: OnceLock<String>,
     /// Breadcrumbs of runs that died, found when the thread started.
     crashes: Mutex<Vec<Value>>,
+    /// This run's breadcrumb files while the run is alive. Written under this lock; the app's exit
+    /// removes them and leaves `None` under it, so no write can bring them back afterwards.
+    crumb: Mutex<Option<(PathBuf, PathBuf)>>,
+}
+
+impl Shared {
+    /// The run ends normally: its breadcrumb goes now, on the closing thread. Not on the statistics
+    /// thread: that one may be sending a batch, and the window waits for it only so long (a close
+    /// whose crumb was left behind was counted as a killed run at the next start).
+    fn end_run(&self) {
+        if let Some((file, mark)) = self.crumb.lock().unwrap_or_else(PoisonError::into_inner).take() {
+            remove_crumb(&file, &mark);
+        }
+    }
 }
 
 fn post(url: &str, body: &str) {
@@ -284,6 +298,7 @@ fn run_thread(url: String, config: Option<PathBuf>, shared: Arc<Shared>, rx: mps
     if let Some((_, mark)) = &files {
         let _ = PANIC_MARK.set(mark.clone());
     }
+    *shared.crumb.lock().unwrap_or_else(PoisonError::into_inner) = files.clone();
     if let Some(dir) = &crumb_dir {
         let alive = |p: u32| System::new_with_specifics(sysinfo::RefreshKind::nothing().with_processes(sysinfo::ProcessRefreshKind::nothing())).process(Pid::from_u32(p)).is_some();
         let mut crashes = collect_crumbs(dir, unix_secs(), &alive);
@@ -318,20 +333,18 @@ fn run_thread(url: String, config: Option<PathBuf>, shared: Arc<Shared>, rx: mps
             }
             Ok(Message::Stop) => {
                 crumb = None;
-                if let Some((file, mark)) = &files {
+                if let Some((file, mark)) = &*shared.crumb.lock().unwrap_or_else(PoisonError::into_inner) {
                     remove_crumb(file, mark);
                 }
                 false
             }
             Ok(Message::Last(body, done)) => {
-                if let Some(body) = body {
-                    post(&url, &body);
-                }
-                if let Some((file, mark)) = &files {
-                    remove_crumb(file, mark);
-                }
+                shared.end_run();
                 if let Some(file) = &crash_loop {
                     let _ = std::fs::remove_file(file);
+                }
+                if let Some(body) = body {
+                    post(&url, &body);
                 }
                 let _ = done.send(());
                 return;
@@ -342,14 +355,17 @@ fn run_thread(url: String, config: Option<PathBuf>, shared: Arc<Shared>, rx: mps
             }
             Err(RecvTimeoutError::Disconnected) => return,
         };
-        if let (Some(c), Some((file, _))) = (&crumb, &files) {
+        if let Some(c) = &crumb {
             // A run that dies of memory dies fast: what it had when the work started is the last word.
             if let Some(mb) = resident_mb(&mut sys, pid).filter(|_| crumb_now) {
                 let mut c = c.lock().unwrap_or_else(PoisonError::into_inner);
                 c.mem_mb = c.mem_mb.max(mb);
             }
             let snapshot = c.lock().unwrap_or_else(PoisonError::into_inner).clone();
-            write_crumb(file, &snapshot, shared.started.load(Ordering::Relaxed), unix_secs());
+            // (Under the lock: once the run has ended, nothing is written.)
+            if let Some((file, _)) = &*shared.crumb.lock().unwrap_or_else(PoisonError::into_inner) {
+                write_crumb(file, &snapshot, shared.started.load(Ordering::Relaxed), unix_secs());
+            }
         }
         if !flush_now || !telemetry::is_active() {
             continue;
@@ -561,6 +577,7 @@ fn native_os() -> &'static str {
 impl eframe::App for Shell {
     fn on_exit(&mut self) {
         self.app.on_exit();
+        self.shared.end_run();
         if !telemetry::is_active() {
             let (done, _) = mpsc::channel();
             let _ = self.tx.send(Message::Last(None, done));
@@ -638,6 +655,26 @@ mod tests {
         assert_ne!(replaced, id);
         assert_eq!(std::fs::read_to_string(dir.join(ID_FILE)).unwrap(), replaced);
         assert_ne!(install_id(None).unwrap(), install_id(None).unwrap(), "nowhere to keep it");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A normal close removes the breadcrumb itself, whatever the statistics thread is doing: a
+    /// thread busy sending a batch past the window's wait left it, and the next start counted the
+    /// close as a killed run (the "killed after File > Close" reports of 2026-12).
+    #[test]
+    fn a_normal_close_leaves_no_breadcrumb_even_with_the_thread_busy() {
+        let dir = temp_dir("close");
+        let shared = Arc::new(Shared::default());
+        let (file, mark) = crumb_files(&dir, 777);
+        write_crumb(&file, &Crumb::default(), 1000, 1600);
+        *shared.crumb.lock().unwrap() = Some((file.clone(), mark));
+        // The thread is stuck (in a send): it never gets the closing message.
+        let (_tx, rx) = mpsc::channel::<Message>();
+        shared.end_run();
+        assert!(!file.exists(), "the close removed the breadcrumb on its own");
+        assert!(shared.crumb.lock().unwrap().is_none(), "and nothing may write it again");
+        assert!(collect_crumbs(&dir, 100_000, &|_| false).is_empty(), "the next start reports no unclean exit");
+        drop(rx);
         let _ = std::fs::remove_dir_all(dir);
     }
 
