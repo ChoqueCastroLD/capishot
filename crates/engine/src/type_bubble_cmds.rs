@@ -1,13 +1,11 @@
 //! `type.createInBubble`: type in the speech bubble under a point (the Bubble Type tool). The
 //! bubble is found on the page without its type layers (`photocraft_typer::bubble_find`), its
-//! body (the interior without the tail, as wide on both sides of an axis: [`about_an_axis`]) traced
-//! and fitted with Béziers, and a type-in-path layer made in it: centred both ways, with the margin
-//! (`inset`) given or automatic.
+//! body (the interior without the tail) traced and fitted with Béziers, and a type-in-path layer
+//! made in it: centred both ways, with the margin (`inset`) given or automatic.
 
 use photocraft_doc::Affine;
 use photocraft_doc::text::{InPathAlign, TextShape};
 use photocraft_doc::vector::Subpath;
-use photocraft_typer::bubble::Mask;
 use photocraft_typer::bubble_find::{self, Miss};
 use serde_json::{Value, json};
 
@@ -47,7 +45,7 @@ pub fn bubble_path(s: &mut Session, x: i32, y: i32) -> Result<Subpath> {
 }
 
 /// A mask's outline, smoothed and fitted with Béziers into a closed path.
-fn traced(m: &Mask) -> Result<Subpath> {
+fn traced(m: &photocraft_typer::bubble::Mask) -> Result<Subpath> {
     let values: Vec<f32> = m.px.iter().map(|p| if *p { 1.0 } else { 0.0 }).collect();
     let rect = photocraft_geom::Rect::new(m.x0, m.y0, m.x0 + m.width as i32, m.y0 + m.height as i32);
     // The outer loop (the body has no holes; a stray piece would be smaller).
@@ -70,37 +68,6 @@ fn traced(m: &Mask) -> Result<Subpath> {
         .collect();
     let sub = photocraft_vector::trace::fit_trace(&smooth, FIT_TOLERANCE, true).ok_or_else(|| no_bubble(Miss::TooSmall))?;
     Ok(Subpath { op: Default::default(), ..sub })
-}
-
-/// The least share of a balloon's body that [`about_an_axis`] may keep.
-const LEAST_KEPT: f64 = 0.7;
-
-/// The part of a balloon's body that is as wide on one side of a vertical axis as on the other, for
-/// the axis that keeps the most: its lines are centred on one axis, as a letterer centres them. In
-/// the body itself each line goes to the balloon's middle at its own height, and in a balloon that
-/// leans the text leans with it. `None` where that takes too much room (a crescent, an L).
-fn about_an_axis(body: &Mask) -> Option<Mask> {
-    let (w, rows) = (body.width, || body.px.chunks(body.width));
-    let runs = |row: &[bool]| {
-        let edge = |x: usize| x.checked_sub(1).is_some_and(|x| row[x]) != row.get(x).is_some_and(|p| *p);
-        let edges: Vec<usize> = (0..=w).filter(|x| edge(*x)).collect();
-        edges.chunks_exact(2).map(|e| (e[0], e[1])).collect::<Vec<_>>()
-    };
-    let mut kept = vec![0usize; w + 1];
-    for (from, to) in rows().flat_map(runs) {
-        (from..=to).for_each(|x| kept[x] += (x - from).min(to - x));
-    }
-    let axis = (0..=w).max_by_key(|x| kept[*x])?;
-    let halves: Vec<usize> = rows().map(|row| runs(row).into_iter().find(|(from, to)| (*from..=*to).contains(&axis)).map_or(0, |(from, to)| (axis - from).min(to - axis))).collect();
-    let piece = halves.split(|h| *h == 0).map(|rows| 2 * rows.iter().sum::<usize>()).max()?;
-    if (piece as f64) < LEAST_KEPT * body.count() as f64 {
-        return None;
-    }
-    let mut out = Mask::new(body.x0, body.y0, w, body.height)?;
-    for (row, h) in out.px.chunks_mut(w).zip(halves) {
-        row[axis - h..axis + h].fill(true);
-    }
-    Some(out)
 }
 
 /// What a click makes: type in a bubble, in a narration box, or floating point text.
@@ -293,7 +260,7 @@ fn stroke_param(q: &Value) -> Result<Option<photocraft_typer::psjson::Stroke>> {
 }
 
 /// The narration box's path: the minimum-area rectangle around the box's inside.
-fn box_path(mask: &Mask) -> Result<Subpath> {
+fn box_path(mask: &photocraft_typer::bubble::Mask) -> Result<Subpath> {
     let (_, corners) = bubble_find::rectangularity(mask).ok_or_else(|| no_bubble(Miss::TooSmall))?;
     let knots = corners.iter().map(|&(x, y)| photocraft_doc::vector::Knot::corner(x, y)).collect();
     Ok(Subpath { closed: true, knots, op: Default::default() })
@@ -340,7 +307,7 @@ fn region_at(s: &mut Session, x: i32, y: i32, want: Option<Kind>) -> Result<(Kin
     let lettering = photocraft_typer::bubble_lobes::lettering_height(&found.interior, &page.img, page.area);
     let rect = bubble_find::rectangularity(&found.interior).map_or(0.0, |(r, _)| r);
     let kind = want.unwrap_or(if rect > bubble_find::BOX_RECTANGULARITY { Kind::Narration } else { Kind::Bubble });
-    let path = if kind == Kind::Narration { box_path(&found.interior)? } else { traced(about_an_axis(&found.body).as_ref().unwrap_or(&found.body))? };
+    let path = if kind == Kind::Narration { box_path(&found.interior)? } else { traced(&found.body)? };
     Ok((kind, path, rect, lettering))
 }
 
@@ -943,23 +910,8 @@ mod tests {
         let middles: Vec<f64> = info["lines"].as_array().unwrap().iter().map(|l| (l["x0"].as_f64().unwrap() + l["x1"].as_f64().unwrap()) / 2.0).collect();
         assert!(middles.len() >= 3, "{middles:?}");
         for m in &middles {
-            assert!((m - 300.0).abs() < 6.0, "the lines' middles: {middles:?}");
+            assert!((m - middles[0]).abs() < 0.2 && (m - 300.0).abs() < 12.0, "the lines' middles: {middles:?}");
         }
-    }
-
-    /// Where one axis would give up too much of it, the text keeps the whole balloon.
-    #[test]
-    fn a_crescent_keeps_its_whole_body() {
-        let oval = |cx: i32, x: i32, y: i32| (f64::from(x - cx) / 90.0).hypot(f64::from(y - 100) / 90.0) < 1.0;
-        let mask = |f: &dyn Fn(i32, i32) -> bool| {
-            let mut m = Mask::new(0, 0, 220, 200).unwrap();
-            m.px = (0..200).flat_map(|y| (0..220).map(move |x| (x, y))).map(|(x, y)| f(x, y)).collect();
-            m
-        };
-        let whole = mask(&|x, y| oval(100, x, y));
-        let kept = about_an_axis(&whole).unwrap();
-        assert!(kept.count() * 100 > whole.count() * 98, "{} of {}", kept.count(), whole.count());
-        assert!(about_an_axis(&mask(&|x, y| oval(100, x, y) && !oval(150, x, y))).is_none());
     }
 
     #[test]

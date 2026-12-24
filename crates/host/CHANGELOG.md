@@ -26,10 +26,10 @@ may change in any commit; their changes are listed under **Experimental**. A cha
   pipeline a driver refuses is now asked for once, and none is built on a frame.
 - Manga LaMa on wgpu goes back to the GPU when it is loaded again. After the model had been let go
   once (`release`, or a minute idle in the app) every later run was on the CPU.
-- `type.createInBubble`: in a bubble, the path is the part of its body as wide on one side of a
-  vertical axis as on the other, so every line is centred on that axis. In a balloon that leans,
-  each line went to the balloon's middle at its own height, as a staircase. A shape that would lose
-  more than 30 % that way (a crescent) keeps its whole body, as before.
+- Centred type in a path (`type.createInBubble`, an `inPath` with `"vertical": "center"`): its
+  lines share one axis. In a balloon that leans, each stood in the balloon's middle at its own
+  height, as a staircase. Lines without room for that are broken again about the axis when the text
+  still fits. A text already on the page changes the next time it is laid out (an edit).
 - In the view, what a tool refuses (a locked or hidden layer, a brush on a text) shows as a notice
   in the editor's language, with the button that solves it when there is one, where the other
   notices show (`ViewOptions::dialogs`). Command errors through the API are as they were.

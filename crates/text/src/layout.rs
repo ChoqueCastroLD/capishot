@@ -17,7 +17,7 @@
 use std::borrow::Cow;
 use std::ops::Range;
 
-use parley::{FontData, FontFamily, FontFeatures, FontStyle, FontVariations, FontWeight, Layout, LayoutContext, PositionedLayoutItem, StyleProperty};
+use parley::{Alignment, FontData, FontFamily, FontFeatures, FontStyle, FontVariations, FontWeight, Layout, LayoutContext, PositionedLayoutItem, StyleProperty};
 use photocraft_doc::TextLayer;
 use photocraft_doc::text::{Caps, CharStyle, FontBaseline, Kerning, Orientation, ParagraphStyle, TextShape};
 use skrifa::raw::types::Tag;
@@ -28,7 +28,7 @@ mod area;
 mod capishot;
 mod digest;
 pub use digest::layout_digest;
-use capishot::Fit;
+use capishot::{Centred, Fit};
 mod lines;
 mod navigate;
 mod paragraphs;
@@ -307,19 +307,47 @@ impl Layouter {
         LAYOUTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         LAYOUTS_HERE.with(|n| n.set(n.get() + 1));
         let mut fit = Fit::default();
-        let mut first = self.layout_pass(fonts, t, dpi, None, &mut fit);
-        first.overflow = fit.overflow;
-        // Type in a path, centred: move the fitted block of lines until its middle is the
-        // path's middle. Lines re-wrap at every height tried; a height where the text no longer
-        // fits is not taken, so text that only fits from the top stays there (with the overflow
-        // mark when even that isn't enough).
-        if !matches!(t.shape, TextShape::InPath { valign: photocraft_doc::text::InPathAlign::Center, .. })
-            || t.orientation == Orientation::Vertical
-            || fit.overflow
-        {
-            return first;
+        let mut l = self.layout_pass(fonts, t, dpi, None, None, &mut fit);
+        l.overflow = fit.overflow;
+        if !matches!(t.shape, TextShape::InPath { valign: photocraft_doc::text::InPathAlign::Center, .. }) || t.orientation == Orientation::Vertical {
+            return l;
         }
-        let (Some(area), Some(mut band)) = (crate::in_path::Area::of(&t.shape), fit.band) else { return first };
+        let Some(area) = crate::in_path::Area::of(&t.shape) else { return l };
+        let (mut l, lines) = self.middle_of_path(fonts, t, dpi, &area, None, (l, fit));
+        // Its centred lines stand on one axis, as a letterer sets them. Each is in the path's middle
+        // at its own height: in a balloon that leans, a staircase. Lines without room to move there
+        // are broken again about the axis; where the text then doesn't fit, or gets more hyphens,
+        // they go as near as they can.
+        let Some((axis, room)) = capishot::axis(&l, &lines) else { return l };
+        if !room && !l.overflow {
+            let mut fit = Fit::default();
+            let first = self.layout_pass(fonts, t, dpi, None, Some(axis), &mut fit);
+            if !fit.overflow {
+                let about = self.middle_of_path(fonts, t, dpi, &area, Some(axis), (first, fit)).0;
+                let hyphens = |l: &TextLayout| l.lines.iter().filter(|ln| ln.hyphen).count();
+                if hyphens(&about) <= hyphens(&l) {
+                    return about;
+                }
+            }
+        }
+        capishot::move_to_axis(&mut l, &lines, axis);
+        l
+    }
+
+    /// Type in a path, centred: moves the fitted block of lines until its middle is the path's
+    /// middle. Lines re-wrap at every height tried; a height where the text no longer fits is not
+    /// taken, so text that only fits from the top stays there (with the overflow mark when even that
+    /// isn't enough). `first`: the block from the top, and what it fitted.
+    fn middle_of_path(
+        &mut self,
+        fonts: &mut FontDb,
+        t: &TextLayer,
+        dpi: f32,
+        area: &crate::in_path::Area,
+        axis: Option<f32>,
+        (first, fit): (TextLayout, Fit),
+    ) -> (TextLayout, Vec<capishot::Centred>) {
+        let (Some(mut band), false) = (fit.band, fit.overflow) else { return (first, fit.centred) };
         // The middle is the path's, up and down the block's middle column: a balloon's body,
         // not its tail.
         let goal = |l: &TextLayout, band: (f32, f32)| {
@@ -334,7 +362,7 @@ impl Layouter {
                 })
                 .map_or((area.bounds[1] + area.bounds[3]) * 0.5, |(top, bottom)| (top + bottom) * 0.5)
         };
-        let (mut best, mut start, mut fail) = (first, band.0, None::<f32>);
+        let (mut best, mut centred, mut start, mut fail) = (first, fit.centred, band.0, None::<f32>);
         for _ in 0..8 {
             let d = goal(&best, band) - (band.0 + band.1) * 0.5;
             let mut cand = start + d;
@@ -348,18 +376,19 @@ impl Layouter {
                 break;
             }
             let mut fit = Fit::default();
-            let l = self.layout_pass(fonts, t, dpi, Some(cand), &mut fit);
+            let l = self.layout_pass(fonts, t, dpi, Some(cand), axis, &mut fit);
             match fit.band {
-                Some(b) if !fit.overflow => (best, band, start) = (l, b, cand),
+                Some(b) if !fit.overflow => (best, centred, band, start) = (l, fit.centred, b, cand),
                 _ => fail = Some(cand),
             }
         }
-        best
+        (best, centred)
     }
 
     /// One layout; type in a path starts its first line's band at `start` (default: the path's
-    /// top) and reports in `fit` whether it overflowed and the band its lines fill.
-    fn layout_pass(&mut self, fonts: &mut FontDb, t: &TextLayer, dpi: f32, start: Option<f32>, fit: &mut Fit) -> TextLayout {
+    /// top), as wide on both sides of `axis` when given, and reports in `fit` whether it overflowed
+    /// and the band its lines fill.
+    fn layout_pass(&mut self, fonts: &mut FontDb, t: &TextLayer, dpi: f32, start: Option<f32>, axis: Option<f32>, fit: &mut Fit) -> TextLayout {
         let k = if dpi.is_finite() && dpi > 0.0 { dpi / 72.0 } else { 1.0 };
         let runs = t.char_runs();
         let paras = t.paragraph_runs();
@@ -370,7 +399,7 @@ impl Layouter {
         let para_starts = running_starts(paras.iter().map(|r| r.len));
         // Type in a path: paragraph text in the path's bounds, each line as wide as the path is
         // across its band (`in_path`). Vertical type in a path wraps in the bounds.
-        let in_path = if vertical { None } else { crate::in_path::Area::of(&t.shape) };
+        let in_path = if vertical { None } else { crate::in_path::Area::of(&t.shape).map(|a| a.about(axis)) };
         let (box_rect, is_box) = match &t.shape {
             TextShape::Box { x, y, width, height } => ((*x, *y, *width, *height), true),
             TextShape::InPath { .. } => match crate::in_path::Area::of(&t.shape) {
@@ -446,7 +475,12 @@ impl Layouter {
                 break;
             };
             frame.hyphen = hyphens.iter().any(|h| h.line == li);
+            let (g0, d0) = (out.glyphs.len(), out.decorations.len());
             para.place_line(&mut self.optical, out, &line, &frame);
+            if let (Some(s), Alignment::Center, Some(ln)) = (slot.filter(|_| env.in_path.is_some()), para.alignment(), out.lines.last()) {
+                let (line, slack) = (out.lines.len() - 1, s.width - (ln.x1 - ln.x0));
+                flow.fit.centred.push(Centred { line, slack, glyphs: g0..out.glyphs.len(), decorations: d0..out.decorations.len() });
+            }
         }
         if area_full {
             // The shape is full: later paragraphs are hidden too.

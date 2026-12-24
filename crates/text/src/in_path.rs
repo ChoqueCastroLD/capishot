@@ -22,6 +22,8 @@ pub struct Area {
     pub bounds: [f32; 4],
     /// How far glyphs stay inside the path (px).
     pub inset: f32,
+    /// [`Self::about`].
+    axis: Option<f32>,
 }
 
 /// Line segments per cubic segment when flattening.
@@ -64,7 +66,7 @@ impl Area {
         ys.sort_by(f32::total_cmp);
         ys.dedup();
         let edges = pts.iter().zip(pts.iter().cycle().skip(1)).map(|(a, b)| (a.0, a.1, b.0, b.1)).collect();
-        Some(Area { edges, ys, bounds, inset: 0.0 })
+        Some(Area { edges, ys, bounds, inset: 0.0, axis: None })
     }
 
     /// This area with `inset` px (`None`: [`IN_PATH_AUTO_INSET`] of the smaller side), kept below
@@ -74,6 +76,12 @@ impl Area {
         let v = inset.filter(|v| v.is_finite()).unwrap_or(side * IN_PATH_AUTO_INSET);
         self.inset = v.clamp(0.0, side * 0.45);
         self
+    }
+
+    /// This area with lines in the part of it as wide on one side of the vertical line at `axis` as
+    /// on the other.
+    pub fn about(self, axis: Option<f32>) -> Self {
+        Self { axis, ..self }
     }
 
     /// The inside intervals of the path at height `y` (even-odd), left to right.
@@ -138,7 +146,13 @@ impl Area {
                 return None;
             }
         }
-        common.into_iter().map(|(l, r)| (l + margin, r - margin)).filter(|(l, r)| r > l).max_by(|a, b| (a.1 - a.0).total_cmp(&(b.1 - b.0)))
+        let about = |(l, r): (f32, f32)| {
+            self.axis.map_or((l, r), |x| {
+                let half = (x - l).min(r - x);
+                (x - half, x + half)
+            })
+        };
+        common.into_iter().map(|(l, r)| about((l + margin, r - margin))).filter(|(l, r)| r > l).max_by(|a, b| (a.1 - a.0).total_cmp(&(b.1 - b.0)))
     }
 }
 

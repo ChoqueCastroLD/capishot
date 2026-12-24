@@ -2954,15 +2954,61 @@ fn tests_bubble() -> photocraft_doc::vector::Subpath {
     }
 }
 
+/// An oval balloon turned 20°, its middle at 200, 150.
+fn tests_leaning_bubble() -> photocraft_doc::vector::Subpath {
+    let (sin, cos) = 0.35f64.sin_cos();
+    let turned = |p: photocraft_geom::Point| {
+        let (x, y) = (p.x - 200.0, p.y - 150.0);
+        photocraft_geom::Point::new(200.0 + x * cos - y * sin, 150.0 + x * sin + y * cos)
+    };
+    let mut path = crate::area::tests_ellipse(200.0, 150.0, 190.0, 95.0);
+    for k in &mut path.knots {
+        (k.anchor, k.in_ctrl, k.out_ctrl) = (turned(k.anchor), turned(k.in_ctrl), turned(k.out_ctrl));
+    }
+    path
+}
+
+/// In a balloon that leans, the path's middle at each line's height is a staircase, and centred
+/// lines stood on it. They share one axis now, and none loses a word to it: letters that fill the
+/// balloon leave no room for that, and go as near as they can. From the top (Photoshop's own type
+/// in a shape) they stay where Photoshop puts them.
+#[test]
+fn centred_lines_share_an_axis_in_a_balloon_that_leans() {
+    use photocraft_doc::text::InPathAlign;
+    let mut e = TextEngine::new();
+    let text = "They should really be more careful about what they say";
+    let shape = |valign| TextShape::InPath { path: tests_leaning_bubble(), inset: Some(0.0), valign };
+    let middles = |l: &crate::layout::TextLayout| l.lines.iter().map(|ln| (ln.x0 + ln.x1) / 2.0).collect::<Vec<_>>();
+    let spread = |m: &[f32]| m.iter().copied().fold(f32::MIN, f32::max) - m.iter().copied().fold(f32::MAX, f32::min);
+    for size in [18.0, 22.0, 26.0, 29.0, 32.0, 35.0] {
+        let layer = TextLayer { text: text.into(), font_family: "Inter".into(), size_pt: size, shape: shape(InPathAlign::Center), ..Default::default() };
+        let layer = with_para(layer, ParagraphStyle { align: TextAlign::Center, ..Default::default() });
+        let l = e.layout(&layer, 72.0);
+        assert!(!l.overflow && l.lines.last().is_some_and(|ln| ln.range.end == text.len()), "{size}: some of it is gone");
+        let m = middles(&l);
+        let top = middles(&e.layout(&TextLayer { shape: shape(InPathAlign::Top), ..layer }, 72.0));
+        if size < 30.0 {
+            assert!(spread(&m) < 0.2 && (m[0] - 200.0).abs() < 8.0, "{size}: {m:?}");
+        }
+        assert!(spread(&m) < spread(&top), "{size}: {m:?}, from the top {top:?}");
+        // What is on a line went with it.
+        for (i, ln) in l.lines.iter().enumerate() {
+            let first = l.clusters.iter().find(|c| c.line == i).unwrap();
+            assert!((first.x - ln.x0).abs() < 0.1, "{size}, line {i}: caret {} at {}", first.x, ln.x0);
+            assert!(l.glyphs.iter().filter(|g| g.y == ln.baseline).all(|g| g.x >= ln.x0 - 1.0 && g.x <= ln.x1 + 1.0), "{size}, line {i}");
+        }
+    }
+}
+
 /// No glyph's ink comes closer to the path than the inset (nor leaves it): accents, ¿ and ¡,
-/// in an ellipse and a concave speech balloon, centred and from the top.
+/// in an ellipse, a concave speech balloon and one that leans, centred and from the top.
 #[test]
 fn no_glyph_ink_leaves_the_inset_path() {
     use photocraft_doc::text::InPathAlign;
     let mut e = TextEngine::new();
     let bubble = tests_bubble();
     let text = "¡¿ÁRBOL, ÉPICO Ñandú?! Él jamás volvió a ÍNDIGO. ¿Qué haremos ahora, Capi? ¡Ánimo, que ya casi terminamos el capítulo!";
-    for (path, size) in [(crate::area::tests_ellipse(200.0, 150.0, 160.0, 110.0), 16.0), (bubble, 34.0)] {
+    for (path, size) in [(crate::area::tests_ellipse(200.0, 150.0, 160.0, 110.0), 16.0), (bubble, 34.0), (tests_leaning_bubble(), 16.0)] {
         for valign in [InPathAlign::Center, InPathAlign::Top] {
             for inset in [None, Some(12.0), Some(0.0)] {
                 let shape = TextShape::InPath { path: path.clone(), inset, valign };

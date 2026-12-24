@@ -1,10 +1,12 @@
 //! Capishot's additions to the layout: type in a path (`TextShape::InPath`: lines in bands of
 //! the path, the block centred) and automatic hyphenation of paragraph text.
 
+use std::ops::Range;
+
 use parley::{FontData, Layout, PositionedLayoutItem};
 use photocraft_doc::text::CharStyle;
 
-use super::RunBrush;
+use super::{RunBrush, TextLayout};
 
 /// What a type-in-a-path pass fitted ([`Layouter::layout`]).
 #[derive(Default)]
@@ -13,6 +15,40 @@ pub(super) struct Fit {
     pub(super) overflow: bool,
     /// The top of the first line's band and the bottom of the last one's.
     pub(super) band: Option<(f32, f32)>,
+    /// Its centred lines.
+    pub(super) centred: Vec<Centred>,
+}
+
+/// A centred line of type in a path, as placed: in the middle of the path across its band.
+pub(super) struct Centred {
+    pub(super) line: usize,
+    /// How much wider than the line its band is.
+    pub(super) slack: f32,
+    pub(super) glyphs: Range<usize>,
+    pub(super) decorations: Range<usize>,
+}
+
+/// The middle of the centred lines together, and whether each has room to stand on it.
+pub(super) fn axis(out: &TextLayout, lines: &[Centred]) -> Option<(f32, bool)> {
+    let middles: Vec<f32> = lines.iter().filter_map(|l| out.lines.get(l.line)).map(|ln| (ln.x0 + ln.x1) * 0.5).collect();
+    let axis = middles.iter().sum::<f32>() / middles.len() as f32;
+    axis.is_finite().then(|| (axis, middles.iter().zip(lines).all(|(m, l)| (axis - m).abs() <= l.slack.max(0.0) * 0.5 + 0.05)))
+}
+
+/// Moves the centred lines to `axis`, or as near to it as each has room to.
+pub(super) fn move_to_axis(out: &mut TextLayout, lines: &[Centred], axis: f32) {
+    for l in lines {
+        let Some(line) = out.lines.get_mut(l.line) else { continue };
+        let room = l.slack.max(0.0) * 0.5;
+        let by = (axis - (line.x0 + line.x1) * 0.5).clamp(-room, room);
+        if by.abs() < 0.05 {
+            continue;
+        }
+        (line.x0, line.x1) = (line.x0 + by, line.x1 + by);
+        out.glyphs.get_mut(l.glyphs.clone()).into_iter().flatten().for_each(|g| g.x += by);
+        out.decorations.get_mut(l.decorations.clone()).into_iter().flatten().for_each(|d| (d.x0, d.x1) = (d.x0 + by, d.x1 + by));
+        out.clusters.iter_mut().filter(|c| c.line == l.line).for_each(|c| c.x += by);
+    }
 }
 
 /// The widest whitespace-separated word of a laid-out paragraph (`text` is what it lays out).
