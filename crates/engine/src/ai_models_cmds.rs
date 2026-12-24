@@ -133,11 +133,15 @@ pub fn queue_summary(store: &dyn ModelStore) -> Value {
 }
 
 /// The cards "Download recommended" points at: the full or lite cleaner and upscalers as the
-/// device profile picks them, and the Generative Fill tier auto mode would run.
+/// device profile picks them, and the Generative Fill tier auto mode would run. (While that is off
+/// its models can't be downloaded: asked for all the same, the button counted gigabytes that never
+/// came, failed, and never had everything.)
 pub fn recommended_cards(s: &Session) -> Vec<&'static str> {
     let lite = recommended(s).first().is_some_and(|m| m.lite);
     let mut v = if lite { vec!["migan", "realesr-compact"] } else { vec!["manga-lama", "mangajanai", "illustrationjanai"] };
-    if let Ok(t) = crate::genfill_cmds::tier_for(s, &json!({})) {
+    if photocraft_ai::catalog::GENERATIVE_FILL
+        && let Ok(t) = crate::genfill_cmds::tier_for(s, &json!({}))
+    {
         v.push(match t {
             photocraft_ai_sd::service::Tier::Ultra => cards::GENFILL_ULTRA_CARD,
             photocraft_ai_sd::service::Tier::Fast => cards::GENFILL_FAST_CARD,
@@ -503,6 +507,10 @@ mod tests {
             assert!(s.execute(DOWNLOAD, json!({"card": card})).is_err(), "{card}");
         }
         assert!(s.execute(DOWNLOAD, json!({"id": "genfill-taesd"})).is_err());
+        // Nor is it in what "Download recommended" asks for.
+        for card in recommended_cards(&s) {
+            s.execute(DOWNLOAD, json!({"card": card})).unwrap_or_else(|e| panic!("{card}: {e}"));
+        }
     }
 
     #[test]
