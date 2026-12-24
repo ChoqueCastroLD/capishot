@@ -1,8 +1,8 @@
 //! What the engine refused, in the words of the person who asked for it. Its own texts are for
 //! agents (in English, naming commands and parameters) and reach the status line from every place
 //! that runs a command, where they told people nothing: they painted the same stroke twenty times.
-//! Here the ones people meet become a sentence in their language and a notice they can see, with
-//! the button that does what it takes when one thing does.
+//! Here they become a sentence in their language, and the ones that stop someone a notice they can
+//! see too, with the button that does what it takes when one thing does.
 
 use photocraft_doc::{LayerContent, LayerId};
 use serde_json::{Value, json};
@@ -14,15 +14,18 @@ use crate::notices::NoticeAction;
 /// Tags the notice: one refusal at a time.
 pub(crate) const TAG: &str = "refused";
 
+/// How a refusal is told, besides the status line.
+enum Told {
+    /// No more: a key pressed with nothing for it to do stops nobody.
+    Quietly,
+    /// In a notice, with the button that does what it takes.
+    InNotice(Option<NoticeAction>),
+}
+
 /// Twice per frame (after the shortcuts, and after the canvas and the panels): a refusal that has
 /// just reached the status line.
 pub(crate) fn tick(app: &mut PhotocraftApp) {
-    if app.ui.status.is_empty() {
-        return;
-    }
-    let Some((text, fix)) = explain(app, &app.ui.status) else { return };
-    app.ui.status.clone_from(&text);
-    app.ui.status_error = true;
+    let Some((text, Told::InNotice(fix))) = say(app) else { return };
     app.ui.notices.retain(|n| n.tag.as_deref() != Some(TAG));
     let id = crate::notices::post(app, text, Vec::new(), true, None);
     if let Some(n) = app.ui.notices.iter_mut().find(|n| n.id == id) {
@@ -31,20 +34,45 @@ pub(crate) fn tick(app: &mut PhotocraftApp) {
     }
 }
 
+/// The status line's refusal, now in words.
+pub(crate) fn quietly(app: &mut PhotocraftApp) {
+    say(app);
+}
+
+fn say(app: &mut PhotocraftApp) -> Option<(String, Told)> {
+    if app.ui.status.is_empty() {
+        return None;
+    }
+    let said = explain(app, &app.ui.status)?;
+    app.ui.status.clone_from(&said.0);
+    app.ui.status_error = true;
+    Some(said)
+}
+
 fn fix(label: &str, command: &str, params: Value) -> Option<NoticeAction> {
     Some(NoticeAction { label: label.into(), command: command.into(), params })
 }
 
-/// The engine's text `raw` said to a person, and what fixes it. `None`: not a refusal known here.
-fn explain(app: &PhotocraftApp, raw: &str) -> Option<(String, Option<NoticeAction>)> {
+/// The engine's text `raw` said to a person, and how. `None`: not a refusal known here.
+fn explain(app: &PhotocraftApp, raw: &str) -> Option<(String, Told)> {
     let (command, why) = match raw.strip_prefix("command `").and_then(|r| r.split_once("` is not available right now: ")) {
         Some((id, why)) => (Some(id), why),
         None => (None, raw),
     };
     let st = app.session.active();
     let named = |text: &str, layer: &str| fmt(text, &[("layer", layer)]);
-    Some(match why {
-        "no document open" | "no active document" => (tl!("Open an image first").into(), None),
+    let quiet = match why {
+        "no document open" | "no active document" | "no document" => tl!("Open an image first"),
+        "no selection" => tl!("Nothing is selected"),
+        "nothing to undo" => tl!("Nothing to Undo"),
+        "nothing to redo" => tl!("Nothing to Redo"),
+        "the clipboard is empty" => tl!("The clipboard is empty"),
+        _ => "",
+    };
+    if !quiet.is_empty() {
+        return Some((quiet.into(), Told::Quietly));
+    }
+    let (text, fix) = match why {
         "no active layer" => (tl!("Choose a layer in the Layers panel first").into(), None),
         "a document must keep at least one layer" => (tl!("This is the only layer, and a document needs at least one").into(), None),
         "select the text or object to clean" => (tl!("Select what to clean first").into(), None),
@@ -86,10 +114,11 @@ fn explain(app: &PhotocraftApp, raw: &str) -> Option<(String, Option<NoticeActio
             } else {
                 // At least without the command's id.
                 let label = photocraft_engine::commands::find(command?)?.label;
-                (fmt(tl!("{command} can't be used now ({why})"), &[("command", t(label)), ("why", t(why))]), None)
+                return Some((fmt(tl!("{command} can't be used now ({why})"), &[("command", t(label)), ("why", t(why))]), Told::Quietly));
             }
         }
-    })
+    };
+    Some((text, Told::InNotice(fix)))
 }
 
 /// What `text` holds between `open` and the last `close`.
@@ -154,6 +183,17 @@ mod tests {
         app.run("paint.stroke", inside).unwrap();
     }
 
+    /// Whoever sent the command has its error, and nobody clicked.
+    #[test]
+    fn a_script_s_refusal_stays_in_the_status_line() {
+        let mut app = app();
+        let (req, _rx) = crate::control::ControlRequest::new("engine.execute", json!({"command": "layer.translate", "params": {"dx": 5, "dy": 0}}));
+        let crate::control::Outcome::Done(r) = crate::control::handle(&mut app, &egui::Context::default(), &req) else { panic!("a job") };
+        assert!(r.to_string().contains("locked"), "{r}");
+        tick(&mut app);
+        assert!(app.ui.status.ends_with("is locked") && app.ui.notices.is_empty(), "{}", app.ui.status);
+    }
+
     #[test]
     fn what_people_meet_names_no_command() {
         let mut app = app();
@@ -170,12 +210,16 @@ mod tests {
             assert_eq!(fail(&mut app, "paint.remove", json!({"points": [[-900, -900]], "size": 6})), "This stroke is outside the page");
         }
         assert_eq!(app.ui.notices.len(), 1, "one refusal at a time");
+        app.ui.notices.clear();
         // One nobody wrote a sentence for keeps its reason, not its id.
         app.ui.status = "command `layer.mergeDown` is not available right now: some reason".into();
         tick(&mut app);
         assert!(app.ui.status.ends_with("can't be used now (some reason)") && !app.ui.status.contains('`'), "{}", app.ui.status);
+        // A key with nothing to do stops nobody: no notice for it.
+        assert_eq!(fail(&mut app, "select.deselect", json!({})), "Nothing is selected");
         app.run("file.close", json!({})).unwrap();
         assert_eq!(fail(&mut app, "layer.delete", json!({})), "Open an image first");
+        assert!(app.ui.notices.is_empty(), "{:?}", app.ui.notices[0].title);
         // Anything else is left as it is.
         app.ui.status = "Saved page.psd".into();
         app.ui.status_error = false;

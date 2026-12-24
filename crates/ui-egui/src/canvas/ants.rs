@@ -222,11 +222,13 @@ mod tests {
         assert!(step(1e9) * SPEED < DASH as f64);
         let ctx = egui::Context::default();
         let wake = |focused: bool| {
-            let mut out = ctx.run_ui(egui::RawInput { focused, ..Default::default() }, |ui| march(ui.ctx(), 0.0));
-            for _ in 0..3 {
-                out = ctx.run_ui(egui::RawInput { focused, ..Default::default() }, |ui| march(ui.ctx(), 0.0));
+            let mut delay = 0.0;
+            for _ in 0..4 {
+                let mut out = ctx.run_ui(egui::RawInput { focused, ..Default::default() }, |ui| march(ui.ctx(), 0.0));
+                out.textures_delta.clear();
+                delay = out.viewport_output[&egui::ViewportId::ROOT].repaint_delay.as_secs_f64();
             }
-            out.viewport_output[&egui::ViewportId::ROOT].repaint_delay.as_secs_f64()
+            delay
         };
         assert_eq!(wake(true), 0.1);
         assert!(wake(false) > 60.0);

@@ -209,6 +209,8 @@ pub fn handle(app: &mut PhotocraftApp, ctx: &egui::Context, req: &ControlRequest
     // Usage statistics: commands a control or embedding request runs count as `automation`,
     // not as the panel clicks `PhotocraftApp::run` would otherwise attribute them to.
     let outcome = crate::telemetry::with_source(crate::telemetry::Source::Automation, || dispatch(app, ctx, req));
+    // Its error goes to whoever asked: nobody clicked, so there is no notice to show.
+    crate::refusal::quietly(app);
     app.session.authorize = saved;
     outcome
 }

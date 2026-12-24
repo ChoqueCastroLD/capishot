@@ -3765,6 +3765,8 @@ fontWeight	Italic	Itálico
 
 # What a command refused, and the button that solves it (refusal.rs)
 	Open an image first	Abra primeiro uma imagem
+	Nothing is selected	Nada está selecionado
+	The clipboard is empty	A área de transferência está vazia
 	Choose a layer in the Layers panel first	Escolha primeiro uma camada no painel Camadas
 	This is the only layer, and a document needs at least one	Esta é a única camada, e um documento precisa de pelo menos uma
 	Select what to clean first	Selecione primeiro o que quer limpar

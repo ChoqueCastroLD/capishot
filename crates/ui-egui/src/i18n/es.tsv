@@ -5667,6 +5667,8 @@ fontTab	Find More	Buscar más
 
 # What a command refused, and the button that solves it (refusal.rs)
 	Open an image first	Abre primero una imagen
+	Nothing is selected	No hay nada seleccionado
+	The clipboard is empty	El portapapeles está vacío
 	Choose a layer in the Layers panel first	Elige primero una capa en el panel Capas
 	This is the only layer, and a document needs at least one	Es la única capa, y un documento necesita al menos una
 	Select what to clean first	Selecciona primero lo que quieres limpiar
