@@ -114,6 +114,87 @@ fn white(_: i32, _: i32) -> [f32; 3] {
     [1.0; 3]
 }
 
+/// Gives what `s` has over the page `clean` the light edge a scan's sharpening leaves around ink
+/// (`levels` over the paper, `width` px), and every pixel a grain of one level.
+fn light_edge(s: &mut Session, clean: &[[f32; 4]], levels: f32, width: f32) {
+    let id = s.active().unwrap().doc.layers[0].id;
+    let fmt = s.active().unwrap().doc.layer(id).unwrap().surface().unwrap().format();
+    let n = fmt.channels();
+    let px = pixels(s);
+    let ink: Vec<bool> = px.iter().zip(clean).map(|(a, b)| diff(a, b) > 0.02).collect();
+    let away = photocraft_algo::selection::edt(&ink, W as usize, H as usize);
+    let mut out = vec![0f32; px.len() * n];
+    let mut enc = [0f32; 8];
+    for (k, p) in px.iter().enumerate() {
+        let edge = if ink[k] { 0.0 } else { ((width + 1.0 - away[k]) / 2.0).clamp(0.0, 1.0) * levels };
+        let grain = ((k * 7919) % 3) as f32 - 1.0;
+        let v = (p[0] + (edge + grain) / 255.0).clamp(0.0, 1.0);
+        from_rgba_into(&fmt, [v, v, v, 1.0], &mut enc);
+        out[k * n..(k + 1) * n].copy_from_slice(&enc[..n]);
+    }
+    s.edit("Scan", |doc, _| {
+        doc.layer_mut(id).unwrap().surface_mut().unwrap().write_region(Rect::new(0, 0, W as i32, H as i32), &out);
+        Ok(())
+    })
+    .unwrap();
+}
+
+/// The most any 5 × 5 patch inside the oval is off the clean page, in levels: what the eye sees of
+/// a leftover outline, grain evened out.
+fn worst_patch(got: &[[f32; 4]], clean: &[[f32; 4]]) -> f32 {
+    let mut worst = 0f32;
+    for y in 440..760 {
+        for x in 250..750 {
+            if !(-2..=2).all(|o| inside_oval(x + 12 * o, y) && inside_oval(x, y + 12 * o)) {
+                continue;
+            }
+            let sum: f32 = (0..25)
+                .map(|i| (y + i / 5 - 2) as usize * W as usize + (x + i % 5 - 2) as usize)
+                .map(|k| got[k][0] - clean[k][0])
+                .sum();
+            worst = worst.max((sum / 25.0 * 255.0).abs());
+        }
+    }
+    worst
+}
+
+fn grey(_: i32, _: i32) -> [f32; 3] {
+    [239.0 / 255.0; 3]
+}
+
+/// A flashback's grey bubble in a sharpened scan (reported 2026-12-15): the letters went, and
+/// their light edge stayed as a white outline of each.
+#[test]
+fn the_light_edge_around_letters_goes_with_them_in_a_grey_bubble() {
+    for (levels, width) in [(8.0, 4.0), (5.0, 3.0), (8.0, 7.0)] {
+        let mut s = oval_page(grey);
+        let clean = pixels(&s);
+        letter(&mut s, "HELLO THERE!", 330.0, 590.0, 48.0, "#000000");
+        letter(&mut s, "HOW ARE YOU?", 340.0, 660.0, 48.0, "#000000");
+        light_edge(&mut s, &clean, levels, width);
+        assert!(worst_patch(&pixels(&s), &clean) > 60.0, "there is text");
+        s.execute(ID, json!({"x": 500, "y": 520})).unwrap();
+        let left = worst_patch(&pixels(&s), &clean);
+        assert!(left < 2.0, "{left} levels left of an edge of {levels} levels, {width} px wide");
+    }
+}
+
+/// Lettering with a white outline of its own.
+#[test]
+fn a_white_outline_goes_with_its_letters_in_a_grey_bubble() {
+    let mut s = oval_page(grey);
+    let clean = pixels(&s);
+    let bg = s.active().unwrap().doc.layers[0].id;
+    s.execute("type.create", json!({"text": "HELLO THERE!", "x": 320.0, "y": 610.0, "size": 52, "color": "#000000"})).unwrap();
+    s.execute("layer.layerStyle.stroke", json!({"size": 7, "position": "outside", "color": "#ffffff"})).unwrap();
+    s.execute("layer.mergeDown", json!({})).unwrap();
+    assert_eq!(s.active().unwrap().active_layer, Some(bg));
+    assert!(worst_patch(&pixels(&s), &clean) > 60.0, "there is text");
+    s.execute(ID, json!({"x": 500, "y": 520})).unwrap();
+    let left = worst_patch(&pixels(&s), &clean);
+    assert!(left < 2.0, "{left} levels left of the outline");
+}
+
 #[test]
 fn black_text_in_a_white_bubble_goes_and_the_outline_stays() {
     let mut s = oval_page(white);

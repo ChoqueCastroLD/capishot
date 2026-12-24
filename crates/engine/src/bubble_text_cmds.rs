@@ -12,8 +12,9 @@
 //!   ring's residual large: the command refuses with an error starting `notPlain` and changes
 //!   nothing; Remove with AI is the tool for those.
 //! - **Text.** Pixels deviating from the model beyond an adaptive threshold (from the ring's noise;
-//!   or `tolerance`), grown through their weaker anti-aliased neighbours and dilated a pixel. A
-//!   band along the outline ([`MARGIN`]) is never touched.
+//!   or `tolerance`), grown through their weaker anti-aliased neighbours and dilated a pixel, or as
+//!   far as the light band around them reaches ([`halo`]). A band along the outline ([`MARGIN`]) is
+//!   never touched.
 //! - **Fill.** The model plus noise matched to the ring's, pasted with a 1 px feather, in one undo
 //!   step on the layer (or a new layer above it).
 
@@ -51,6 +52,8 @@ const SECTORS: usize = 16;
 const TEXTURED_SECTORS: usize = 11;
 /// Lettering covering more of the interior than this isn't lettering on a plain bubble.
 const MAX_TEXT_SHARE: f32 = 0.7;
+/// The farthest (px) from the lettering its light band is looked for.
+const MAX_HALO: usize = 14;
 
 fn bad(msg: impl Into<String>) -> EngineError {
     EngineError::BadParams { cmd: ID.into(), msg: msg.into() }
@@ -214,6 +217,32 @@ fn fit(base: &Model, samples: &[Sample], start: &[bool], terms: usize) -> Option
     Some(Fit { model, sigma, ring_fit, noise })
 }
 
+/// How far (px) the faint band around the lettering reaches: a scan's sharpening leaves a light
+/// edge around the ink, a few levels off the paper. On white it doesn't show; a light grey bubble
+/// kept the outline of the letters it lost, too close to the grey to be told apart pixel by pixel.
+/// Whole rings of pixels at the same distance from the lettering tell: noise evens out over one, a
+/// band doesn't.
+///
+/// `away`: each pixel's distance from the lettering; `ring_of(k)`: its signed and absolute deviation
+/// from the background, `None` where it doesn't count (the outline's own band).
+fn halo(away: &[f32], noise: f32, ring_of: &dyn Fn(usize) -> Option<(f32, f32)>) -> f32 {
+    let far = 3.0_f32.mul_add(noise, 1.0 / 255.0);
+    // Per ring: pixels, the sum of their deviations, how many are off the background.
+    let mut rings = [(0u32, 0f32, 0u32); MAX_HALO + 2];
+    for (k, d) in away.iter().enumerate().filter(|(_, d)| **d > 0.0) {
+        let Some((signed, off)) = ring_of(k) else { continue };
+        let r = &mut rings[(d.ceil() as usize - 1).min(MAX_HALO + 1)];
+        r.0 += 1;
+        r.1 += signed;
+        r.2 += u32::from(off > far);
+    }
+    let of = |(n, sum, off): (u32, f32, u32)| (sum / n.max(1) as f32, off as f32 / n.max(1) as f32);
+    // What the background itself does away from the lettering (a gradient the model fits less well).
+    let (mean, share) = of(rings[MAX_HALO + 1]);
+    let band = |r: &&(u32, f32, u32)| r.0 >= 24 && ((of(**r).0 - mean).abs() > 0.5 / 255.0 || of(**r).1 > share + 0.05);
+    rings[..=MAX_HALO].iter().take_while(band).count() as f32
+}
+
 /// What the command reads: the pixels it models and where they come from.
 struct Source {
     /// Premultiplied RGBA over the interior's box, row-major.
@@ -363,19 +392,63 @@ fn plan(interior: &Mask, src: &Source, tolerance: Option<f32>) -> Result<Plan> {
         }
         out
     };
+    // What is off the background and touches the lettering, at most `steps` pixels from it.
+    let flood = |mask: &mut [bool], steps: usize| {
+        let mut front: Vec<usize> = (0..w * h).filter(|&k| mask[k]).collect();
+        for _ in 0..steps {
+            let mut next = Vec::new();
+            for &k in &front {
+                let (x, y) = (k % w, k / w);
+                for yy in y.saturating_sub(1)..(y + 2).min(h) {
+                    for xx in x.saturating_sub(1)..(x + 2).min(w) {
+                        let n = yy * w + xx;
+                        if !mask[n] && paintable(n) && d[n] > lo {
+                            mask[n] = true;
+                            next.push(n);
+                        }
+                    }
+                }
+            }
+            front = next;
+        }
+    };
     let mut mask = core;
-    for _ in 0..3 {
-        mask = grow(&mask, &|k| paintable(k) && d[k] > lo);
+    flood(&mut mask, 3);
+    // An outline of the letters' own goes whole, unless the background strays from the model by
+    // itself (then it would spread over it).
+    let away = photocraft_algo::selection::edt(&mask, w, h);
+    let (mut far, mut astray) = (0usize, 0usize);
+    for k in (0..w * h).filter(|&k| paintable(k) && away[k] > MAX_HALO as f32) {
+        far += 1;
+        astray += usize::from(d[k] > lo);
+    }
+    if astray * 100 < far {
+        flood(&mut mask, MAX_HALO);
     }
     // Dilated a pixel (the last of the anti-aliasing), never into the outline's band.
     mask = grow(&mask, &paintable);
-    let pixels = mask.iter().filter(|m| **m).count();
-    if pixels == 0 {
+    let count = |m: &[bool]| m.iter().filter(|m| **m).count();
+    if count(&mask) == 0 {
         return Err(EngineError::Other("noText: no text found in this bubble".into()));
     }
-    if pixels as f32 > MAX_TEXT_SHARE * area as f32 {
+    if count(&mask) as f32 > MAX_TEXT_SHARE * area as f32 {
         return Err(EngineError::Other(format!("notPlain: {NOT_PLAIN}")));
     }
+    let away = photocraft_algo::selection::edt(&mask, w, h);
+    let reach = halo(&away, sigma, &|k| {
+        // The outline has a band of its own: it ends within the ring the noise is read from.
+        (interior.px[k] && dist[k] > MARGIN + RING / 2.0).then(|| {
+            let (x, y) = ((x0 + (k % w) as i32) as f32, (y0 + (k / w) as i32) as f32);
+            let (px, bg) = (src.px[k], model.at(x, y));
+            ((0..3).map(|c| px[c] - bg[c]).sum::<f32>() / 3.0, d[k])
+        })
+    });
+    if reach > 0.0 {
+        for (k, m) in mask.iter_mut().enumerate() {
+            *m |= away[k] <= reach && paintable(k);
+        }
+    }
+    let pixels = count(&mask);
     let feather = grow(&mask, &paintable);
     let mut weight = vec![0f32; w * h];
     let mut fill = vec![[0f32; 4]; w * h];
