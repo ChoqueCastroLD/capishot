@@ -514,8 +514,6 @@ fn kerning_of(s: &Session, id: u64) -> Vec<(Kerning, f32)> {
     out
 }
 
-/// #8489: `type.edit {"text"}` changes only what differs, so the rest keeps its styles: an
-/// added character takes the style beside it, and a change inside one run stays in it.
 /// The pixels a file came with (another engine's, a font that isn't here) stay when a script sets
 /// the text the layer already has (Capikoma request 30: they moved up and shrank).
 #[test]
@@ -547,6 +545,8 @@ fn editing_a_text_to_what_it_says_leaves_it_as_it_is() {
     assert_eq!(s.active().unwrap().history.past_len(), steps + 1);
 }
 
+/// #8489: `type.edit {"text"}` changes only what differs, so the rest keeps its styles: an
+/// added character takes the style beside it, and a change inside one run stays in it.
 #[test]
 fn edit_text_keeps_the_styles_of_unchanged_text() {
     // (characters, colour) per run.
