@@ -3,6 +3,8 @@
 // under a key of its own, and File › Save of that document writes the same file in place instead
 // of downloading another copy. Elsewhere (Firefox, Safari) nothing changes: saves download.
 // Nothing runs at import time (the worker pool imports this module too).
+// Only for this visit: IndexedDB would keep them for the documents recovered after a reload, but
+// reading one back in a private window closed the whole browser (Chromium 153, 2026-12-24).
 const handles = new Map();
 // Files picked or dropped, until the app opens them: `{ name, size, key }`.
 let handed = [];
