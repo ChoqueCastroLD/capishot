@@ -201,6 +201,10 @@ fn write_outcome(dir: &Path, o: &Outcome) {
     let _ = std::fs::write(dir.join(RESULT_FILE), serde_json::to_vec_pretty(o).unwrap_or_default());
 }
 
+/// Held by the tests that download an update, and by those that would see it ([`ready`]).
+#[cfg(test)]
+pub(crate) static DOWNLOADED: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 /// The last helper run's outcome (read once: the file is removed).
 pub fn take_outcome(dir: &Path) -> Option<Outcome> {
     let path = dir.join(RESULT_FILE);
@@ -532,7 +536,7 @@ pub fn on_download_end(app: &mut PhotocraftApp, label: &str, outcome: photocraft
 /// Each frame: a finished download is installed when the app closes, and a notice offers to
 /// restart now. (Asked for and downloaded, it used to be forgotten by a plain close.)
 pub fn tick(app: &mut PhotocraftApp) {
-    let Some(r) = ready() else { return };
+    let Some(r) = ready().filter(|_| app.services.update_check.is_some()) else { return };
     if pending() {
         return;
     }
@@ -771,7 +775,9 @@ mod tests {
     /// notice (closed, it came back every frame; closing the app forgot the download).
     #[test]
     fn a_downloaded_update_installs_when_the_app_closes() {
-        let mut app = PhotocraftApp::new(photocraft_engine::Session::new(), crate::Services::default());
+        let _alone = DOWNLOADED.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let services = crate::Services { update_check: Some(Default::default()), ..Default::default() };
+        let mut app = PhotocraftApp::new(photocraft_engine::Session::new(), services);
         app.ui.notices.clear();
         let plan = Plan { kind: Kind::Msi, source: "u.msi".into(), exe: "capishot.exe".into(), version: "9.9.9".into(), updates_dir: "updates".into() };
         *READY.lock().unwrap() = Some(Ready { plan: plan.clone() });

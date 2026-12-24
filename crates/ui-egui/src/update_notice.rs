@@ -255,6 +255,7 @@ pub fn is_newer(candidate: &str, current: &str) -> bool {
 /// off waits there, in sight and in nobody's way. (Closed, a version was never offered again, and
 /// people stayed months behind.) Not one that was skipped.
 pub fn button(app: &PhotocraftApp) -> Option<(&'static str, &'static str)> {
+    let installs = app.services.update_check.as_ref()?.installs;
     let shown = |tag: &str| app.ui.notices.iter().any(|n| n.tag.as_deref() == Some(tag));
     #[cfg(not(target_arch = "wasm32"))]
     if crate::win_update::ready().is_some() {
@@ -265,8 +266,7 @@ pub fn button(app: &PhotocraftApp) -> Option<(&'static str, &'static str)> {
     if skipped || shown(TAG) || app.session.jobs().iter().any(|j| j.command == UPDATE_NOW) {
         return None;
     }
-    let installs = app.services.update_check.as_ref().is_some_and(|c| c.installs) && update.sha256.is_some();
-    Some(if installs { (tl!("Update"), UPDATE_NOW) } else { (tl!("Download"), COMMAND) })
+    Some(if installs && update.sha256.is_some() { (tl!("Update"), UPDATE_NOW) } else { (tl!("Download"), COMMAND) })
 }
 
 /// Once per frame: when a manifest has arrived, offer the update it names; every
@@ -551,6 +551,7 @@ mod tests {
     /// Closed or put off, an update stays one click away; skipped, it doesn't.
     #[test]
     fn the_title_bar_keeps_an_update_whose_notice_is_gone() {
+        let _alone = crate::win_update::DOWNLOADED.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let check = UpdateCheck { installs: true, ..Default::default() };
         let mut app = PhotocraftApp::new(Session::new(), Services { update_check: Some(check.clone()), ..Default::default() });
         let offer = |app: &mut PhotocraftApp| {
