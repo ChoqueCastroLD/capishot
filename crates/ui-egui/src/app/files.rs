@@ -708,7 +708,8 @@ impl PhotocraftApp {
         if (self.flat_copy_saves.remove(&(doc, path.to_string())) && copy) || automation_copy {
             self.flat_copy_docs.insert(doc);
         }
-        let shown = if self.lent(path) { file_open::display_name(path) } else { path.to_string() };
+        // (A browser's paths are names of its own, not places.)
+        let shown = if self.services.write_unconfirmed { file_open::display_name(path) } else { path.to_string() };
         self.ui.status = crate::i18n::fmt(tl!("Saved {name}"), &[("name", &shown)]);
         if hooks {
             crate::save_all::written(self, doc);

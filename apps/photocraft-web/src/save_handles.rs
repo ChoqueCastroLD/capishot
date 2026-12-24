@@ -1,6 +1,6 @@
 //! Files on the user's disk: where the browser has the File System Access API (Chrome, Edge and
 //! Opera on a computer), a file picked in File › Open, dropped on the page or named in Save As is
-//! kept by its handle under a key (a path like `3:/01.psd`), so File › Save of that document writes
+//! kept by its handle under a key (a path like `mjk3f2a-3:/01.psd`), so File › Save of that document writes
 //! the same file in place instead of downloading another copy. Elsewhere, and when a write fails,
 //! saves download as before. See `save_handles.js`.
 

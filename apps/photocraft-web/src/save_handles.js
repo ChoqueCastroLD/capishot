@@ -11,6 +11,8 @@ const allowed = new Map();
 // The last write asked for each key: the next one waits for it, so the newest page is what stays.
 const writes = new Map();
 let count = 0;
+// This visit to the page: its keys are in no other's, whose documents may have been recovered here.
+let visit = '';
 
 // Not on Android: there the picker is the system's "create document" screen, which names the
 // file by the last type it was offered ("3.psd" came back as "3.psd.avif"), creates it empty at
@@ -21,14 +23,17 @@ export function sh_supported() {
   return !android && typeof self.showSaveFilePicker === 'function' && self.isSecureContext !== false;
 }
 
-// The key `handle` is kept under, a path in a drive of its own (`3:/01.psd`): every chapter names its
-// pages alike, and the folder isn't known. The same file again takes the key it has.
+// The key `handle` is kept under, a path in a drive of its own (`mjk3f2a-3:/01.psd`): every chapter
+// names its pages alike, and the folder isn't known. The same file again takes the key it has. A page
+// recovered after a reload still says the key it had: no file opened since may have that one, or
+// saving the page would write over it.
 async function keep(handle) {
   let key;
   for (const [k, h] of handles) {
     if (h.name === handle.name && h.isSameEntry && (await h.isSameEntry(handle))) key = k;
   }
-  key = key || `${++count}:/${handle.name}`;
+  visit = visit || Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36);
+  key = key || `${visit}-${++count}:/${handle.name}`;
   handles.set(key, handle);
   return key;
 }

@@ -1,7 +1,8 @@
 // Saving to the user's own files (save_handles.js) in a real browser, with the origin's private
 // files standing in for the disk: what the pickers answer behaves as Chrome's does (Save As empties
 // the file as soon as it is named). A write that fails, is cut short or isn't allowed never passes
-// for a save nor leaves an empty file, and two pages with one name in two folders don't mix.
+// for a save nor leaves an empty file, and two pages with one name, in two folders or from before a
+// reload, don't mix.
 // No build needed: the module is loaded on a stand-in page.
 //
 //   CHROME=<chromium> node save-handles.mjs
@@ -73,6 +74,20 @@ const results = await p.evaluate(async () => {
   is('closing the picker picks nothing', await S.sh_open(true, 'All', ['.psd']), null);
   return out;
 });
+// A page recovered after a reload has the key it had: a file of that name opened since has another,
+// or saving the one would write over the other.
+const visit = async () => {
+  await p.reload();
+  return p.evaluate(async () => {
+    const S = await import('/sh.js');
+    const h = await (await (await navigator.storage.getDirectory()).getDirectoryHandle('ch5')).getFileHandle('04.psd');
+    self.showOpenFilePicker = async () => [h];
+    await S.sh_open(true, 'All', ['.psd']);
+    return S.sh_claim('04.psd', 6);
+  });
+};
+const [before, now] = [await visit(), await visit()];
+results.push([before.endsWith(':/04.psd') && now.endsWith(':/04.psd') && before !== now, 'a reloaded page shares no key with the visit before', `${before}, ${now}`]);
 for (const [pass, name, got] of results) console.log(`${pass ? 'PASS' : 'FAIL'} ${name}${pass ? '' : ` got ${got}`}`);
 await b.close();
 process.exit(results.length && results.every(([pass]) => pass) ? 0 : 1);
