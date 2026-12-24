@@ -26,6 +26,9 @@ may change in any commit; their changes are listed under **Experimental**. A cha
   pipeline a driver refuses is now asked for once, and none is built on a frame.
 - Manga LaMa on wgpu goes back to the GPU when it is loaded again. After the model had been let go
   once (`release`, or a minute idle in the app) every later run was on the CPU.
+- In the view, what a tool refuses (a locked or hidden layer, a brush on a text) shows as a notice
+  in the editor's language, with the button that solves it when there is one, where the other
+  notices show (`ViewOptions::dialogs`). Command errors through the API are as they were.
 
 ## API_VERSION 1, behaviour (Move drags never loop, bounded GPU waits, AI on 2 cores)
 
