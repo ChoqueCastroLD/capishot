@@ -22,6 +22,8 @@ camera-raw = ["photocraft-io/camera-raw"]
 exr = ["photocraft-codecs/exr"]
 # HEIC/HEIF files. Without it they are recognised and refused with a clear error.
 heif = ["photocraft-io/heif"]
+# AVIF files, read and written. Without it they are recognised and refused with a clear error.
+avif = ["photocraft-codecs/avif"]
 # Every translation catalog in the binary. Without it: English, Spanish and Brazilian Portuguese
 # (a host can fetch the others, `i18n::take_catalog_requests`).
 all-catalogs = ["photocraft-ui-egui?/all-catalogs"]

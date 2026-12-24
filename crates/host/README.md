@@ -74,7 +74,7 @@ These blocks are the root `Cargo.toml`'s at that commit; when you move the pin, 
 | `view` | yes | `view::CapishotView`, the canvas widget (pulls `photocraft-ui-egui` without its plug-ins or extra catalogs) |
 | `full` | yes | `view::Mode::Full`, Capishot's whole interface in the widget |
 | `camera-raw` | no | Camera Raw development. Without it a raw file opens as its embedded preview, with a warning |
-| `exr`, `heif` | no | OpenEXR and HEIC/HEIF files. Without them they are recognised and refused with a clear error |
+| `exr`, `heif`, `avif` | no | OpenEXR, HEIC/HEIF and AVIF files. Without them they are recognised and refused with a clear error |
 | `all-catalogs` | no | Every translation catalog in the binary (default: English, Spanish, Brazilian Portuguese) |
 | `plugins` | no | Sandboxed WebAssembly filter plug-ins (`plugin.*` commands; the wasmi interpreter) |
 | `ai-native` | no | In-process AI natively: burn on wgpu/Vulkan/Metal/DX12, DirectML on Windows, CPU fallback. **Native targets only** |
@@ -316,7 +316,7 @@ What a host leaves out, and how:
 |---|---|---|
 | In-process AI | don't enable `ai-native` / `ai-web` (run Remove with AI on a server, or use the plain Remove) | about 40 MB natively, measured (`examples/host-egui/README.md`) |
 | Capishot's full interface | `features = ["view"]` without `full` (the canvas alone) | see the table below |
-| Camera raw, OpenEXR, HEIC | off unless you enable `camera-raw`, `exr`, `heif` | several MB |
+| Camera raw, OpenEXR, HEIC, AVIF | off unless you enable `camera-raw`, `exr`, `heif`, `avif` | several MB |
 | WebAssembly plug-ins | off unless you enable `plugins` | 0.6 MB |
 | Translation catalogs beyond English, Spanish and Brazilian Portuguese | off unless you enable `all-catalogs` (others can be fetched at run time) | about 1 MB |
 | The symbol table | `[profile.release] strip = true` (`"symbols"`) | 15–25% of the file (panic backtraces lose function names) |

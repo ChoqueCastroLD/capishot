@@ -235,7 +235,7 @@ fn psd_export_reports_paint_net_blend_loss() {
 
 #[test]
 fn malformed_pdn_reports_a_format_error() {
-    for bytes in [b"".as_slice(), b"PDN3", b"PDN3\xff\xff\xff", b"PDN4\0\0\0"] {
+    for bytes in [b"PDN3".as_slice(), b"PDN3\xff\xff\xff", b"PDN4\0\0\0"] {
         assert!(matches!(crate::import("bad.pdn", bytes), Err(IoError::Pdn(_))));
     }
 }

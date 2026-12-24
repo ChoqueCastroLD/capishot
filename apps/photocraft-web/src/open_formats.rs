@@ -6,8 +6,8 @@
 /// Camera raws stay: without the `camera-raw` feature they open as their embedded JPEG preview.
 const OPEN_EXTS: &[&str] = &[
     "pcraft", "pdn", "ora", "psd", "psb", "psdt", "png", "jpg", "jpeg", "tif", "tiff", "webp", "gif", "bmp", "tga", "ico", "qoi", "exr", "hdr", "pbm", "pgm",
-    "ppm", "pam", "pfm", "fits", "fit", "fts", "dcm", "dicom", "dc3", "iff", "lbm", "ilbm", "heic", "heif", "hif", "dng", "cr2", "cr3", "nef", "nrw", "arw",
-    "pef", "orf", "rw2", "raf", "abr", "grd", "asl", "svg", "svgz", "aco", "act", "ase", "af", "afdesign", "afphoto", "afpub", "capishot", "capiproj",
+    "ppm", "pam", "pfm", "fits", "fit", "fts", "dcm", "dicom", "dc3", "iff", "lbm", "ilbm", "avif", "heic", "heif", "hif", "dng", "cr2", "cr3", "nef", "nrw",
+    "arw", "pef", "orf", "rw2", "raf", "abr", "grd", "asl", "svg", "svgz", "aco", "act", "ase", "af", "afdesign", "afphoto", "afpub", "capishot", "capiproj",
 ];
 
 /// [`OPEN_EXTS`] without the flat formats this build can't read (OpenEXR and HEIF in the default
@@ -27,6 +27,7 @@ mod tests {
             assert!(exts.contains(&always), "{always} missing from {exts:?}");
         }
         assert_eq!(exts.contains(&"exr"), Format::OpenExr.caps().read);
+        assert_eq!(exts.contains(&"avif"), Format::Avif.caps().read);
         assert_eq!(exts.contains(&"heic"), Format::Heif.caps().read);
         assert_eq!(exts.contains(&"hif"), Format::Heif.caps().read);
     }

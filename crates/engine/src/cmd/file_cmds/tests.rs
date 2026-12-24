@@ -1856,8 +1856,8 @@ fn folder_listing_takes_every_format_photocraft_opens() {
     for name in ["a.cr3", "IMG_0001.CR3", "a.orf", "a.raf", "a.rw2", "a.srf", "a.sr2"] {
         assert!(!super::openable_name(name), "{name}");
     }
-    // Capishot does not read AVIF.
-    assert!(!super::openable_name("a.avif"));
+    // (The codecs' `avif` feature, on in these tests as in the apps.)
+    assert!(super::openable_name("a.avif"));
 }
 
 /// A batch over a folder processes PAM, PFM and DDS files instead of skipping them.

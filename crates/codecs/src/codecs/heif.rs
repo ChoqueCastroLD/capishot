@@ -96,7 +96,7 @@ mod tests {
         assert!(crate::caps(F).read);
         // A sequence brand with neither a still image (`meta`) nor a track (`moov`).
         let r = crate::decode(b"\0\0\0\x18ftypmsf1\0\0\0\0msf1hevc");
-        assert!(matches!(&r, Err(CodecError::Malformed { format: Format::Heif, message }) if message.contains("meta")), "{r:?}");
+        assert!(matches!(&r, Err(CodecError::Unsupported { format: Format::Heif, reason }) if reason.contains("sequence")), "{r:?}");
         assert!(matches!(crate::decode_as(F, b""), Err(CodecError::Malformed { .. } | CodecError::Unsupported { .. })));
     }
 

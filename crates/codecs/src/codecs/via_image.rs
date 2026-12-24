@@ -20,7 +20,6 @@ fn image_format(f: Format) -> Option<ImageFormat> {
         Format::Ico => ImageFormat::Ico,
         Format::Qoi => ImageFormat::Qoi,
         Format::Hdr => ImageFormat::Hdr,
-        Format::Avif => ImageFormat::Avif,
         _ => return None,
     })
 }
@@ -97,7 +96,7 @@ fn open<'a>(f: Format, bytes: &'a [u8], limits: &Limits) -> Result<impl ImageDec
     limits.check_bytes(w, h, bpp)?;
     // `DynamicImage::from_decoder` allocates the whole image before reading a pixel, so a
     // header-only file must not be able to ask for gigabytes (#8597). GIF's LZW tops out near
-    // 11000:1 of RGBA output and TGA's and QOI's runs far below; AVIF has already decoded by now.
+    // 11000:1 of RGBA output and TGA's and QOI's runs far below.
     // Radiance HDR's old-style RLE repeat markers multiply their counts by 256 each in a row, and
     // a BMP's RLE escapes (end of line, end of bitmap, delta) leave pixels unwritten, so no ratio
     // bounds a valid file: only the allocation limit above applies to them.
@@ -109,7 +108,7 @@ fn open<'a>(f: Format, bytes: &'a [u8], limits: &Limits) -> Result<impl ImageDec
         Some((fw, fh)) => u64::from(fw).saturating_mul(u64::from(fh)).saturating_mul(bpp).max(declared.saturating_sub(1 << 28)),
         _ => declared,
     };
-    if !matches!(f, Format::Avif | Format::Hdr) && !(f == Format::Bmp && bmp_is_rle(bytes)) {
+    if f != Format::Hdr && !(f == Format::Bmp && bmp_is_rle(bytes)) {
         Limits::check_plausible(declared, bytes.len(), 1 << 14)?;
     }
     Ok(dec)
@@ -130,12 +129,8 @@ pub(crate) fn decode(f: Format, bytes: &[u8], limits: &Limits) -> Result<Image, 
 }
 
 /// The stored size and EXIF block [`decode`] would find, from the decoder's header alone: the
-/// same reader, limits and size check, without decoding pixels. AVIF is refused: its decoder
-/// decodes the image as it opens.
+/// same reader, limits and size check, without decoding pixels.
 pub(crate) fn probe(f: Format, bytes: &[u8], limits: &Limits) -> Result<(u32, u32, Option<Vec<u8>>), CodecError> {
-    if f == Format::Avif {
-        return Err(CodecError::unsupported(f, "no header-only size probe"));
-    }
     let mut dec = open(f, bytes, limits)?;
     let (w, h) = dec.dimensions();
     Ok((w, h, dec.exif_metadata().ok().flatten()))

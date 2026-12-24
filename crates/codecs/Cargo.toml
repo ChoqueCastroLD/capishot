@@ -14,10 +14,9 @@ corpus = []
 # "not included in this build" error.
 default = ["exr"]
 exr = ["dep:exr"]
-# AVIF *encode* via ravif and rav1e (pure Rust, no nasm). Decoding AVIF needs dav1d (C), so AVIF
-# stays read-unsupported and therefore asymmetric. Off by default; the apps (desktop, CLI, web)
-# turn it on.
-avif = ["dep:ravif"]
+# AVIF: encode via ravif and rav1e, decode via heifer (both pure Rust, no nasm). Off by default; the
+# apps (desktop, CLI, web) turn it on.
+avif = ["dep:ravif", "dep:heifer", "dep:heifer-isobmff"]
 # HEIC/HEIF decode via the optional photocraft-heif crate (heic-decoder, pure Rust). Off by default so
 # distributors choose it at build time; official builds and CI enable it (`--features heif` on the
 # apps). Without it HEIF files are still recognised and opening one is a clear "unsupported" error.
@@ -41,6 +40,10 @@ craft-jpeg.workspace = true
 photocraft-heif = { path = "../heif", optional = true }
 # Without `asm` (nasm) or `threading`: the targets below add the rayon tiles where there are threads.
 ravif = { version = "0.13", default-features = false, optional = true }
+# No unsafe, no dependencies but its own two crates, no build script. Pinned exactly: a young,
+# single-owner crate that parses untrusted files; moving the pin is a reviewed change.
+heifer = { version = "=1.9.0", default-features = false, features = ["avif"], optional = true }
+heifer-isobmff = { version = "=1.9.0", optional = true }
 
 # Orientation is applied a band of rows per task on native; wasm stays single-threaded.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]

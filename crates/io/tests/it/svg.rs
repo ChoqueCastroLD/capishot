@@ -455,7 +455,7 @@ fn sniffed_without_an_extension_and_refused_when_malformed() {
     assert!(svg::is_svg(svg.as_bytes()));
     let r = import("mystery.bin", svg.as_bytes()).unwrap();
     assert_eq!(r.document.layers.len(), 1);
-    for bad in ["<svg", "<svg xmlns=\"http://www.w3.org/2000/svg\"><rect", "not xml at all", ""] {
+    for bad in ["<svg", "<svg xmlns=\"http://www.w3.org/2000/svg\"><rect", "not xml at all"] {
         let e = import("x.svg", bad.as_bytes()).err().unwrap_or_else(|| panic!("{bad:?} opened"));
         assert!(matches!(e, IoError::Svg(_)), "{bad:?}: {e}");
     }

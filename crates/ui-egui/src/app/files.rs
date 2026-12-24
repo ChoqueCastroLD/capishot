@@ -549,7 +549,7 @@ impl PhotocraftApp {
         let extras = flat_file_keeps_extras(&st.doc, path);
         let holds = file_holds(&st.doc, path);
         let lives_layered = st.path.as_deref().is_some_and(|p| photocraft_engine::file_cmds::saves_in_place(p) || tiff(p));
-        // A format Capishot writes but can't open (AVIF) never becomes the document's file.
+        // A format Capishot writes but can't open (PDF) never becomes the document's file.
         let write_only = photocraft_engine::file_cmds::extension(path).and_then(|e| photocraft_codecs::from_extension(&e)).is_some_and(|f| !f.caps().read);
         Ok(tiff_layers == Some(false) || write_only || (!holds && (plain_raster(&st.doc).is_none() || lives_layered || !extras)))
     }

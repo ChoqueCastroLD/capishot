@@ -30,6 +30,8 @@ may change in any commit; their changes are listed under **Experimental**. A cha
   lines share one axis. In a balloon that leans, each stood in the balloon's middle at its own
   height, as a staircase. Lines without room for that are broken again about the axis when the text
   still fits. A text already on the page changes the next time it is laid out (an edit).
+- Feature `avif` (off by default): AVIF pages open and are written, in pure Rust. Sites often serve
+  them under a `.jpg` name; the content decides, not the name.
 - In the view, what a tool refuses (a locked or hidden layer, a brush on a text) shows as a notice
   in the editor's language, with the button that solves it when there is one, where the other
   notices show (`ViewOptions::dialogs`). Command errors through the API are as they were.

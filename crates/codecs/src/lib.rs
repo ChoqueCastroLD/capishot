@@ -91,7 +91,11 @@ pub fn decode_as_with(format: Format, bytes: &[u8], opts: &DecodeOptions) -> Res
         Format::Iff => iff::decode(bytes, l),
         Format::OpenExr => exr::decode(bytes, l),
         Format::Heif => heif::decode(bytes, l, opts.keep_orientation),
-        Format::Gif | Format::Bmp | Format::Tga | Format::Ico | Format::Qoi | Format::Hdr | Format::Avif => via_image::decode(format, bytes, l),
+        Format::Gif | Format::Bmp | Format::Tga | Format::Ico | Format::Qoi | Format::Hdr => via_image::decode(format, bytes, l),
+        #[cfg(feature = "avif")]
+        Format::Avif => codecs::avif::decode(bytes, l),
+        #[cfg(not(feature = "avif"))]
+        Format::Avif => Err(CodecError::unsupported(format, "decoding is not available for this format")),
     }?;
     // Without a resolution of the format's own (PNG pHYs, TIFF tags, JPEG's metadata), the
     // XMP or EXIF one counts, like Photoshop: a WebP, HEIF or PNG from a camera or phone
@@ -102,10 +106,11 @@ pub fn decode_as_with(format: Format, bytes: &[u8], opts: &DecodeOptions) -> Res
     }
     // Turn the pixels upright, like Photoshop: a TIFF records it in the decoded page's own
     // directory, the others in their EXIF block. The metadata is rewritten to Orientation = 1
-    // on the way. HEIF keeps it in its container, and its decoder has already applied it.
+    // on the way. HEIF and AVIF keep it in their container, and their decoders have already
+    // applied it.
     let o = match format {
         Format::Tiff => tiff::orientation(bytes, None),
-        Format::Heif => 1,
+        Format::Heif | Format::Avif => 1,
         Format::Dpx => dpx::orientation(bytes),
         Format::Cineon => dpx::cineon_orientation(bytes),
         _ => img.meta.exif.as_deref().map_or(1, exif_orientation),
@@ -114,10 +119,10 @@ pub fn decode_as_with(format: Format, bytes: &[u8], opts: &DecodeOptions) -> Res
 }
 
 /// The upright pixel size [`decode`] would return, read from the file's header without decoding
-/// pixels, for PNG, JPEG, WebP, OpenEXR (flat) and the GIF/BMP/TGA/ICO/QOI/HDR family. It runs the same
+/// pixels, for PNG, JPEG, WebP, AVIF, OpenEXR (flat) and the GIF/BMP/TGA/ICO/QOI/HDR family. It runs the same
 /// header reads and size checks as the decoder (default [`Limits`]) and swaps the size for an
 /// EXIF orientation of 5–8, so wherever [`decode`] succeeds the two agree. Other formats (and
-/// deep EXR or AVIF) return [`CodecError::Unsupported`]: decode those to learn their size.
+/// deep EXR) return [`CodecError::Unsupported`]: decode those to learn their size.
 pub fn probe_size(bytes: &[u8]) -> Result<(u32, u32), CodecError> {
     let format = detect(bytes).ok_or(CodecError::UnknownFormat)?;
     if !caps(format).read {
@@ -129,7 +134,9 @@ pub fn probe_size(bytes: &[u8]) -> Result<(u32, u32), CodecError> {
         Format::OpenExr => exr::probe(bytes, l).map(|(w, h)| (w, h, None))?,
         Format::Png => png::probe(bytes, l)?,
         Format::Jpeg => jpeg::probe(bytes)?,
-        Format::Gif | Format::Bmp | Format::Tga | Format::Ico | Format::Qoi | Format::Hdr | Format::Avif => via_image::probe(format, bytes, l)?,
+        Format::Gif | Format::Bmp | Format::Tga | Format::Ico | Format::Qoi | Format::Hdr => via_image::probe(format, bytes, l)?,
+        #[cfg(feature = "avif")]
+        Format::Avif => codecs::avif::probe(bytes, l).map(|(w, h)| (w, h, None))?,
         _ => return Err(CodecError::unsupported(format, "no header-only size probe")),
     };
     let o = exif.as_deref().map_or(1, exif_orientation);

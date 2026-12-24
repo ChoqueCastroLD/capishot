@@ -69,10 +69,11 @@ fn default_build_formats_all_symmetric() {
 }
 
 #[test]
-fn avif_never_readable() {
-    assert!(!caps(Format::Avif).read);
-    assert_eq!(caps(Format::Avif).write, cfg!(feature = "avif"));
-    assert!(matches!(decode_as(Format::Avif, b"\0\0\0\x1cftypavif"), Err(CodecError::Unsupported { .. })));
+fn avif_reads_and_writes_only_with_the_feature() {
+    let on = cfg!(feature = "avif");
+    assert_eq!((caps(Format::Avif).read, caps(Format::Avif).write), (on, on));
+    let r = decode_as(Format::Avif, b"\0\0\0\x1cftypavif");
+    assert!(if on { matches!(r, Err(CodecError::Malformed { .. })) } else { matches!(r, Err(CodecError::Unsupported { .. })) }, "{r:?}");
 }
 
 #[test]
