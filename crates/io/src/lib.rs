@@ -117,6 +117,9 @@ pub fn import_image(name: &str, image: &photocraft_codecs::Image) -> Result<Impo
 /// Errors from import/export.
 #[derive(Debug, thiserror::Error)]
 pub enum IoError {
+    /// Nothing in it: a download or a sync that never filled the file in, or a save cut short.
+    #[error("the file is empty (0 bytes)")]
+    Empty,
     /// Paint.NET document decode failure.
     #[error("PDN: {0}")]
     Pdn(String),
@@ -733,6 +736,9 @@ pub fn import_file(name: &str, path: &std::path::Path, opts: &ImportOptions, ctl
 /// Dispatches format-specific importers and propagates a structured PSD damage
 /// flag alongside the ordinary best-effort import result.
 fn import_stages(name: &str, bytes: &[u8], ctl: &photocraft_raster::Interrupt, opts: &ImportOptions, damaged: &mut bool) -> Result<ImportResult, IoError> {
+    if bytes.is_empty() {
+        return Err(IoError::Empty);
+    }
     // A declared native extension must reach its loader so malformed bundles retain format errors.
     if has_extension(name, photocraft_format::EXTENSION) || photocraft_format::is_pcraft(bytes) {
         let document = photocraft_format::load_from_bytes(bytes)?;
