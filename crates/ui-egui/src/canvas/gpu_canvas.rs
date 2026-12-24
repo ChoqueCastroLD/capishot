@@ -885,6 +885,9 @@ impl GpuCanvas {
         // evicted ones every time (no faster than the CPU, and more memory): the banded CPU
         // compositor does it, and edits in the view (damage rects) stay on the GPU.
         if region == doc.bounds() && !comp.fits_budget(doc, region) {
+            if self.rs.adapter.get_info().device_type == wgpu::DeviceType::IntegratedGpu {
+                comp.release_pages();
+            }
             res.compositor = Some(comp);
             return Err(photocraft_gpu::Unsupported(OVER_BUDGET.into()));
         }
@@ -2036,8 +2039,25 @@ pub fn use_adapter_limits_with(setup: &mut egui_wgpu::WgpuSetup, on_adapter: imp
             // No optional features: timestamp queries (0.13.32-0.13.34, the drag frames' GPU time)
             // resolved queries a frame hadn't written when it drew no tile; on an RTX 3060 Ti
             // (Vulkan) moving a text layer froze the window, then the app died.
-            wgpu::DeviceDescriptor { label: Some("photocraft wgpu device"), required_limits: device_limits(adapter), ..Default::default() }
+            wgpu::DeviceDescriptor {
+                label: Some("photocraft wgpu device"),
+                required_limits: device_limits(adapter),
+                memory_hints: memory_hints(adapter.get_info().device_type),
+                ..Default::default()
+            }
         });
+    }
+}
+
+/// Allocator blocks of 8 MB on an integrated GPU (after upstream PhotoCraft #29806): a larger
+/// texture, such as a layer page, then gets memory of its own, which goes back to the system when
+/// it is freed. In the default blocks (up to 256 MB) one small neighbour keeps the whole block, in
+/// the memory the document and the rest of the computer need.
+fn memory_hints(device: wgpu::DeviceType) -> wgpu::MemoryHints {
+    const BLOCK: u64 = 8 << 20;
+    match device {
+        wgpu::DeviceType::IntegratedGpu => wgpu::MemoryHints::Manual { suballocated_device_memory_block_size: BLOCK..BLOCK },
+        _ => wgpu::MemoryHints::Performance,
     }
 }
 

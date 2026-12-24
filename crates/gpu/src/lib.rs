@@ -1478,6 +1478,14 @@ impl Compositor {
         Ok(())
     }
 
+    /// Free the resident layer pages. When the CPU draws a refresh on a GPU that shares the
+    /// system's memory, they are an unused second copy of the layers, in the room the document's
+    /// own tiles need; the next edit in the view uploads what it shows again.
+    pub fn release_pages(&mut self) {
+        self.residents.clear();
+        self.prepared_pages.clear();
+    }
+
     /// Drop GPU textures of a closed document.
     pub fn forget_doc(&mut self, doc: DocId) {
         self.residents.retain(|_, r| r.doc != doc);
