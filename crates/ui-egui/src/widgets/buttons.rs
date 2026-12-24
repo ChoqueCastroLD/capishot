@@ -53,6 +53,12 @@ pub fn compact_button(ui: &mut Ui, label: &str, height: f32) -> Response {
     button_impl_h(ui, label, 0.0, Some(height), t.field, t.text, false)
 }
 
+/// A [`primary_button`] `height` points tall, for slim bars.
+pub fn compact_primary_button(ui: &mut Ui, label: &str, height: f32) -> Response {
+    let t = Tokens::get(ui.ctx());
+    button_impl_h(ui, label, 0.0, Some(height), t.primary_bg, t.primary_text, true)
+}
+
 /// What a dialog button does, which decides where the platform's button order puts it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ButtonRole {

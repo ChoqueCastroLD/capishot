@@ -640,8 +640,8 @@
 	Legacy Macintosh RGB	기존 Macintosh RGB
 	Internet Standard RGB	인터넷 표준 RGB
 	Monitor RGB	모니터 RGB
-	Color Blindness — Protanopia-type	색각 이상 — 적색맹
-	Color Blindness — Deuteranopia-type	색각 이상 — 녹색맹
+	Color Blindness (protanopia)	색각 이상 (적색맹)
+	Color Blindness (deuteranopia)	색각 이상 (녹색맹)
 	Zoom In	확대
 	Zoom Out	축소
 	Fit on Screen	화면에 맞추기
@@ -1383,7 +1383,7 @@
 	Photo Filter	포토 필터
 	Capishot	Capishot
 	Capishot Manages Colors	Capishot에서 색상 관리
-	Capishot — an open-source, native image editor written in Rust.	Capishot — Rust로 작성된 오픈 소스 네이티브 이미지 편집기.
+	Capishot, an open-source, native image editor written in Rust.	Capishot, Rust로 작성된 오픈 소스 네이티브 이미지 편집기.
 	Pin Depth:	핀 깊이:
 	Pixel Length:	픽셀 길이:
 	Pixels/Centimeter	픽셀/센티미터
@@ -3149,7 +3149,7 @@ fontWeight	Italic	기울임
 	Color to Alpha…	색상을 알파로…
 	Transparency Threshold	투명도 한계값
 	Opacity Threshold	불투명도 한계값
-	Capishot — Screen Color Picker	Capishot — 화면 색상 선택기
+	Capishot · Screen Color Picker	Capishot · 화면 색상 선택기
 
 	Rasterize svg groups deeper than	이 깊이보다 깊은 SVG 그룹 래스터화
 	0 turns this threshold off; SVG groups nested deeper than 100 levels are always rasterized.	0이면 이 한계값을 끕니다. 100단계보다 깊이 중첩된 SVG 그룹은 항상 래스터화됩니다.
@@ -3236,10 +3236,10 @@ fontWeight	Italic	기울임
 	This browser build keeps undo history in memory. Scratch disk settings apply to the desktop app.	이 브라우저 버전은 실행 취소 기록을 메모리에 유지합니다. 스크래치 디스크 설정은 데스크톱 앱에 적용됩니다.
 	Memory budget (MiB)	메모리 한도 (MiB)
 	Undo disk budget (MiB)	실행 취소 디스크 한도 (MiB)
-	No subject found — try Object Selection or the Lasso	피사체를 찾을 수 없습니다 — 개체 선택 또는 올가미를 사용해 보세요
+	No subject found. Try Object Selection or the Lasso	피사체를 찾을 수 없습니다. 개체 선택 또는 올가미를 사용해 보세요
 	Quick Selection found nothing there	빠른 선택으로 해당 위치에서 아무것도 찾지 못했습니다
-	Object Selection found nothing there — try a tighter rectangle	오브젝트 선택으로 해당 위치에서 아무것도 찾지 못했습니다 — 더 좁은 사각형을 사용해 보세요
-	No subject found — try a rectangle around the object	피사체를 찾을 수 없습니다 — 개체 주위에 사각형을 그려 보세요
+	Object Selection found nothing there. Try a tighter rectangle	오브젝트 선택으로 해당 위치에서 아무것도 찾지 못했습니다. 더 좁은 사각형을 사용해 보세요
+	No subject found. Try a rectangle around the object	피사체를 찾을 수 없습니다. 개체 주위에 사각형을 그려 보세요
 	Next Document	다음 문서
 	Previous Document	이전 문서
 	Appearance Settings…	화면 설정…
@@ -3685,8 +3685,8 @@ curves	Smooth	매끄럽게
 	Light Gray	연한 회색
 	Stop	정지
 	Object Finder	개체 찾기
-	No object found there — drag a rectangle around it	그곳에서 개체를 찾지 못했습니다 — 주위에 사각형을 드래그하세요
-	The active layer has no pixels here — turn on Sample All Layers or select a layer with pixels	활성 레이어의 이 위치에는 픽셀이 없습니다 — 모든 레이어 샘플링을 켜거나 픽셀이 있는 레이어를 선택하세요
+	No object found there. Drag a rectangle around it	그곳에서 개체를 찾지 못했습니다. 주위에 사각형을 드래그하세요
+	The active layer has no pixels here. Turn on Sample All Layers or select a layer with pixels	활성 레이어의 이 위치에는 픽셀이 없습니다. 모든 레이어 샘플링을 켜거나 픽셀이 있는 레이어를 선택하세요
 	Remove after each stroke	획마다 제거
 	Apply the removal ({key})	제거 적용 ({key})
 	Strokes to remove: {n} (Enter applies, Esc cancels)	제거할 획: {n} (Enter 적용, Esc 취소)
@@ -4221,7 +4221,6 @@ curves	Smooth	매끄럽게
 	My Themes	내 테마
 	This layer is empty here: choose the layer with the page	이 레이어의 해당 위치는 비어 있습니다. 페이지가 있는 레이어를 선택하세요
 	This stroke is outside the page	이 획은 페이지 밖에 있습니다
-	This stroke covers nothing that can change: check the selection	이 획에는 변경할 수 있는 부분이 없습니다. 선택 영역을 확인하세요
 	Nothing is left around this stroke to fill it from	이 획 주변에 채울 때 참고할 부분이 없습니다
 	Text Selection Tool	텍스트 선택 도구
 	Text Selection	텍스트 선택

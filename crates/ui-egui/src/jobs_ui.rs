@@ -121,6 +121,8 @@ const CANCELLED: u8 = 2;
 pub struct SaveState {
     stage: AtomicU8,
     finished: AtomicBool,
+    /// How the file looks, read by the worker right after writing it.
+    stamp: std::sync::Mutex<Option<crate::FileStamp>>,
 }
 
 impl SaveState {
@@ -954,11 +956,15 @@ pub fn start_save(
         return Err(crate::i18n::fmt(tl!("A save to {name} is still running; try again when it finishes"), &[("name", &name)]));
     }
     let (snapshot, doc, revision) = (Arc::clone(&st.doc), st.doc.id, st.revision);
+    if let Some(starts) = &app.services.save_starts {
+        starts(&path);
+    }
     let label = crate::i18n::fmt(tl!("Saving {name}"), &[("name", &name)]);
     let target = path.clone();
     let result_path = path.clone();
     let state = Arc::new(SaveState::default());
     let worker = Arc::clone(&state);
+    let (expected, stamp) = (app.expected_stamp.take(), app.services.file_stamp.clone());
     // On a worker in the browser threads build too: a big PSD takes seconds to encode, and the
     // page must keep drawing (and show the save's progress) meanwhile.
     let started = app.session.start_job_in_worker(
@@ -969,8 +975,16 @@ pub fn start_save(
         move |ctx| {
             let _done = WorkerDone(Arc::clone(&worker));
             let ctl = SaveCtl { job: ctx.clone(), state: worker };
-            save(&snapshot, &target, &settings, &ctl)
-                .map_err(|e| if ctl.check().is_err() { photocraft_engine::EngineError::Cancelled } else { photocraft_engine::EngineError::Other(e) })
+            let look = || stamp.as_ref().and_then(|stamp| stamp(&target));
+            if let Some(then) = expected
+                && look().is_some_and(|now| now != then)
+            {
+                return Err(photocraft_engine::EngineError::Other(crate::disk_change_prompt::CHANGED.into()));
+            }
+            let warnings = save(&snapshot, &target, &settings, &ctl)
+                .map_err(|e| if ctl.check().is_err() { photocraft_engine::EngineError::Cancelled } else { photocraft_engine::EngineError::Other(e) })?;
+            *ctl.state.stamp.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = look();
+            Ok(warnings)
         },
         move |_, warnings: Vec<String>| Ok(json!({"path": result_path, "warnings": warnings})),
     );
@@ -1011,6 +1025,7 @@ fn finish_save(app: &mut PhotocraftApp, ctx: &egui::Context, save: SaveJob, labe
             // at the revision it was last confirmed saved at (#4962).
             let previous = app.session.documents().iter().find(|st| st.doc.id == save.doc).map_or(save.revision, |st| st.saved_revision);
             let revision = crate::saved_revision_after_write(app.write_confirmed(&save.path), save.revision, previous);
+            app.written_stamp = save.state.stamp.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take().map(|now| (save.path.clone(), now));
             if save.automation {
                 app.saved_automation(save.doc, revision, &save.path, &warnings_of(&v), save.copy);
             } else {
@@ -1022,6 +1037,13 @@ fn finish_save(app: &mut PhotocraftApp, ctx: &egui::Context, save: SaveJob, labe
             if !save.copy {
                 crate::discard_ui::saved_document(app, ctx, save.doc);
             }
+        }
+        JobOutcome::Failed(err) if err == crate::disk_change_prompt::CHANGED => {
+            app.flat_copy_saves.remove(&(save.doc, save.path.clone()));
+            app.jobs.close_after_saves = false;
+            // Replace records the save again.
+            app.session.journal.pop_if(|step| step.0 == SAVE_JOB);
+            crate::disk_change_prompt::open(app, save.doc, &save.path, false, crate::FormatChoices::default());
         }
         JobOutcome::Failed(err) => {
             crate::save_all::failed(app, save.doc, &err);
@@ -1321,6 +1343,11 @@ fn on_event(app: &mut PhotocraftApp, ctx: &egui::Context, e: JobEvent) {
     }
     if e.command == photocraft_engine::remove_ai_cmds::ID {
         crate::remove_ai_ui::run_ended(app, e.document, matches!(e.outcome, JobOutcome::Done(_)));
+    }
+    if e.command == photocraft_engine::bubble_text_cmds::ID
+        && let Some(doc) = e.document
+    {
+        crate::tools::bubble_text_ui::run_ended(app, doc, matches!(e.outcome, JobOutcome::Cancelled));
     }
     match e.outcome {
         JobOutcome::Done(v) if e.command == "brush.presets.importAbr" => {

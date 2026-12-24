@@ -654,8 +654,8 @@
 	Legacy Macintosh RGB	Starszy Macintosh RGB
 	Internet Standard RGB	Standardowy RGB dla Internetu
 	Monitor RGB	RGB monitora
-	Color Blindness — Protanopia-type	Ślepota barw — typ protanopii
-	Color Blindness — Deuteranopia-type	Ślepota barw — typ deuteranopii
+	Color Blindness (protanopia)	Ślepota barw (typ protanopii)
+	Color Blindness (deuteranopia)	Ślepota barw (typ deuteranopii)
 	Zoom In	Powiększ
 	Zoom Out	Pomniejsz
 	Fit on Screen	Dopasuj do ekranu
@@ -1402,7 +1402,7 @@
 	Photo Filter	Filtr fotograficzny
 	Capishot	Capishot
 	Capishot Manages Colors	Kolorami zarządza Capishot
-	Capishot — an open-source, native image editor written in Rust.	Capishot — natywny edytor obrazów o otwartym kodzie źródłowym, napisany w Rust.
+	Capishot, an open-source, native image editor written in Rust.	Capishot, natywny edytor obrazów o otwartym kodzie źródłowym, napisany w Rust.
 	Pin Depth:	Głębokość szpilki:
 	Pixel Length:	Długość w pikselach:
 	Pixels/Centimeter	Pikseli/centymetr
@@ -3581,7 +3581,7 @@ cameraRaw	Roughness	Chropowatość
 	Color to Alpha…	Kolor na alfę…
 	Transparency Threshold	Próg przezroczystości
 	Opacity Threshold	Próg krycia
-	Capishot — Screen Color Picker	Capishot — Próbnik kolorów ekranu
+	Capishot · Screen Color Picker	Capishot · Próbnik kolorów ekranu
 
 	Rasterize svg groups deeper than	Rasteryzuj grupy SVG głębsze niż ten poziom
 	0 turns this threshold off; SVG groups nested deeper than 100 levels are always rasterized.	0 wyłącza ten próg; grupy SVG zagnieżdżone głębiej niż 100 poziomów są zawsze rasteryzowane.
@@ -3667,10 +3667,10 @@ cameraRaw	Roughness	Chropowatość
 	This browser build keeps undo history in memory. Scratch disk settings apply to the desktop app.	Ta wersja przeglądarkowa przechowuje historię cofania w pamięci. Ustawienia dysków roboczych dotyczą aplikacji komputerowej.
 	Memory budget (MiB)	Limit pamięci (MiB)
 	Undo disk budget (MiB)	Limit dysku dla cofania (MiB)
-	No subject found — try Object Selection or the Lasso	Nie znaleziono obiektu — spróbuj Zaznaczania obiektu lub Lassa
+	No subject found. Try Object Selection or the Lasso	Nie znaleziono obiektu. Spróbuj Zaznaczania obiektu lub Lassa
 	Quick Selection found nothing there	Szybkie zaznaczanie nic tam nie znalazło
-	Object Selection found nothing there — try a tighter rectangle	Zaznaczanie obiektu nic tam nie znalazło — spróbuj ciaśniejszego prostokąta
-	No subject found — try a rectangle around the object	Nie znaleziono obiektu — spróbuj prostokąta wokół obiektu
+	Object Selection found nothing there. Try a tighter rectangle	Zaznaczanie obiektu nic tam nie znalazło. Spróbuj ciaśniejszego prostokąta
+	No subject found. Try a rectangle around the object	Nie znaleziono obiektu. Spróbuj prostokąta wokół obiektu
 	Next Document	Następny dokument
 	Previous Document	Poprzedni dokument
 	Appearance Settings…	Ustawienia wyglądu…
@@ -4099,8 +4099,8 @@ curves	Smooth	Wygładź
 	Medium Blue	Średnioniebieski
 	Light Gray	Jasnoszary
 	Object Finder	Wyszukiwanie obiektów
-	No object found there — drag a rectangle around it	Nie znaleziono tam obiektu — przeciągnij wokół niego prostokąt
-	The active layer has no pixels here — turn on Sample All Layers or select a layer with pixels	Aktywna warstwa nie ma tu pikseli — włącz Próbkuj wszystkie warstwy albo wybierz warstwę z pikselami
+	No object found there. Drag a rectangle around it	Nie znaleziono tam obiektu. Przeciągnij wokół niego prostokąt
+	The active layer has no pixels here. Turn on Sample All Layers or select a layer with pixels	Aktywna warstwa nie ma tu pikseli. Włącz Próbkuj wszystkie warstwy albo wybierz warstwę z pikselami
 	Remove after each stroke	Usuwaj po każdym pociągnięciu
 	Apply the removal ({key})	Zastosuj usuwanie ({key})
 	Strokes to remove: {n} (Enter applies, Esc cancels)	Pociągnięcia do usunięcia: {n} (Enter stosuje, Esc anuluje)
@@ -4622,7 +4622,6 @@ curves	Smooth	Wygładź
 	My Themes	Moje motywy
 	This layer is empty here: choose the layer with the page	Ta warstwa jest tu pusta: wybierz warstwę ze stroną
 	This stroke is outside the page	To pociągnięcie jest poza stroną
-	This stroke covers nothing that can change: check the selection	To pociągnięcie nie obejmuje niczego, co można zmienić: sprawdź zaznaczenie
 	Nothing is left around this stroke to fill it from	Wokół tego pociągnięcia nie ma nic, czym można by je wypełnić
 	Text Selection Tool	Narzędzie Zaznaczanie tekstu
 	Text Selection	Zaznaczanie tekstu

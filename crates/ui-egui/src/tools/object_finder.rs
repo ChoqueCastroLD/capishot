@@ -63,7 +63,7 @@ pub(crate) struct Update {
 
 /// The status-bar hint while hovering where the sampled layer has no pixels (the click reports the same as an error).
 fn empty_layer_hint() -> &'static str {
-    tl!("The active layer has no pixels here — turn on Sample All Layers or select a layer with pixels")
+    tl!("The active layer has no pixels here. Turn on Sample All Layers or select a layer with pixels")
 }
 
 /// Whether the preview applies now (`pressed`: a pointer button is down).

@@ -511,7 +511,8 @@ impl Shell {
         let now = telemetry::now_ms();
         let mut recorder = Recorder::new(install, &session, now).desktop();
         recorder.event(telemetry::session_start_event(&env));
-        for event in std::mem::take(&mut *self.shared.crashes.lock().unwrap_or_else(PoisonError::into_inner)) {
+        let crashes = std::mem::take(&mut *self.shared.crashes.lock().unwrap_or_else(PoisonError::into_inner));
+        for event in crashes.into_iter().chain(telemetry::take_early()) {
             recorder.event(event);
         }
         telemetry::start(recorder);

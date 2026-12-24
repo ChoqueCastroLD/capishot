@@ -644,8 +644,8 @@
 	Legacy Macintosh RGB	RVB Macintosh (ancien)
 	Internet Standard RGB	RVB standard d'Internet
 	Monitor RGB	RVB du moniteur
-	Color Blindness — Protanopia-type	Daltonisme — type protanopie
-	Color Blindness — Deuteranopia-type	Daltonisme — type deutéranopie
+	Color Blindness (protanopia)	Daltonisme (type protanopie)
+	Color Blindness (deuteranopia)	Daltonisme (type deutéranopie)
 	Zoom In	Zoom avant
 	Zoom Out	Zoom arrière
 	Fit on Screen	Adapter à l'écran
@@ -1371,7 +1371,7 @@
 	Photo Filter	Filtre photo
 	Capishot	Capishot
 	Capishot Manages Colors	Capishot gère les couleurs
-	Capishot — an open-source, native image editor written in Rust.	Capishot — un éditeur d'images natif et libre, écrit en Rust.
+	Capishot, an open-source, native image editor written in Rust.	Capishot, un éditeur d'images natif et libre, écrit en Rust.
 	Pin Depth:	Profondeur de l'épingle :
 	Pixel Length:	Longueur en pixels :
 	Pixels/Centimeter	Pixels/centimètre
@@ -2967,7 +2967,7 @@ fontWeight	Italic	Italique
 	Color to Alpha…	Couleur vers alpha…
 	Transparency Threshold	Seuil de transparence
 	Opacity Threshold	Seuil d'opacité
-	Capishot — Screen Color Picker	Capishot — Sélecteur de couleur d'écran
+	Capishot · Screen Color Picker	Capishot · Sélecteur de couleur d'écran
 
 	Rasterize svg groups deeper than	Pixelliser les groupes SVG au-delà de cette profondeur
 	0 turns this threshold off; SVG groups nested deeper than 100 levels are always rasterized.	0 désactive ce seuil ; les groupes SVG imbriqués sur plus de 100 niveaux sont toujours pixellisés.
@@ -3055,10 +3055,10 @@ fontWeight	Italic	Italique
 	This browser build keeps undo history in memory. Scratch disk settings apply to the desktop app.	Cette version navigateur conserve l’historique d’annulation en mémoire. Les réglages des disques de travail concernent l’application de bureau.
 	Memory budget (MiB)	Budget mémoire (MiB)
 	Undo disk budget (MiB)	Budget disque pour l’annulation (MiB)
-	No subject found — try Object Selection or the Lasso	Aucun sujet trouvé — essayez la Sélection d'objet ou le Lasso
+	No subject found. Try Object Selection or the Lasso	Aucun sujet trouvé. Essayez la Sélection d'objet ou le Lasso
 	Quick Selection found nothing there	La Sélection rapide n'a rien trouvé à cet endroit
-	Object Selection found nothing there — try a tighter rectangle	La Sélection d'objet n'a rien trouvé à cet endroit — essayez un rectangle plus serré
-	No subject found — try a rectangle around the object	Aucun sujet trouvé — essayez un rectangle autour de l'objet
+	Object Selection found nothing there. Try a tighter rectangle	La Sélection d'objet n'a rien trouvé à cet endroit. Essayez un rectangle plus serré
+	No subject found. Try a rectangle around the object	Aucun sujet trouvé. Essayez un rectangle autour de l'objet
 	Next Document	Document suivant
 	Previous Document	Document précédent
 	Appearance Settings…	Réglages d’apparence…
@@ -3488,8 +3488,8 @@ curves	Smooth	Lisser
 	Medium Blue	Bleu moyen
 	Light Gray	Gris clair
 	Object Finder	Outil de recherche d’objets
-	No object found there — drag a rectangle around it	Aucun objet trouvé ici — tracez un rectangle autour
-	The active layer has no pixels here — turn on Sample All Layers or select a layer with pixels	Le calque actif n’a pas de pixels ici — activez Échantillonner tous les calques ou sélectionnez un calque contenant des pixels
+	No object found there. Drag a rectangle around it	Aucun objet trouvé ici. Tracez un rectangle autour
+	The active layer has no pixels here. Turn on Sample All Layers or select a layer with pixels	Le calque actif n’a pas de pixels ici. Activez Échantillonner tous les calques ou sélectionnez un calque contenant des pixels
 	Remove after each stroke	Supprimer après chaque trait
 	Apply the removal ({key})	Appliquer la suppression ({key})
 	Strokes to remove: {n} (Enter applies, Esc cancels)	Traits à supprimer : {n} (Entrée applique, Échap annule)
@@ -5029,7 +5029,6 @@ shape	Appearance	Apparence
 	My Themes	Mes thèmes
 	This layer is empty here: choose the layer with the page	Ce calque est vide à cet endroit : choisissez le calque qui contient la page
 	This stroke is outside the page	Ce trait est en dehors de la page
-	This stroke covers nothing that can change: check the selection	Ce trait ne couvre rien de modifiable : vérifiez la sélection
 	Nothing is left around this stroke to fill it from	Il ne reste rien autour de ce trait pour le remplir
 	Text Selection Tool	Outil Sélection de texte
 	Text Selection	Sélection de texte

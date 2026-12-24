@@ -207,7 +207,8 @@ pub(super) fn show(app: &mut PhotocraftApp, ui: &mut egui::Ui, height: f32) {
     ui.horizontal(|ui| {
         super::fold_button(app, ui, "script");
         if folded {
-            ui.label(RichText::new(tl!("Script")).color(t.text_dim).size(11.5));
+            // (Not "Script": that is a class of fonts, and its translations say so.)
+            ui.label(RichText::new(tl!("Translated script")).color(t.text_dim).size(11.5));
         }
         if crate::icons::button_with_icon_size(ui, "bold", 22.0, 15.0, false, &format!("{} ({})", tl!("Bold"), crate::shortcuts::pretty("Cmd+B"))).clicked() {
             ctx.data_mut(|d| d.insert_temp(pending_id(), Format::Bold));

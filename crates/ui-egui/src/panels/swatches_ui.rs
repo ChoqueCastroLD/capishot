@@ -503,7 +503,7 @@ mod tests {
                 w.borrow_mut().push(p.to_string());
                 Ok(())
             })),
-            file_stamp: Some(Box::new(|p: &str| (p == "/swatches/Swatches.aco").then_some(crate::FileStamp { len: 1, modified: None }))),
+            file_stamp: Some(std::sync::Arc::new(|p: &str| (p == "/swatches/Swatches.aco").then_some(crate::FileStamp { len: 1, modified: None }))),
             ..Default::default()
         };
         let mut app = PhotocraftApp::new(photocraft_engine::Session::new(), services);

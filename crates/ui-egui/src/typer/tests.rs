@@ -456,7 +456,7 @@ fn panel_blocks_fold_and_give_their_room_away() {
     super::toggle_fold(&mut app, "preview");
     let h = harness(app, vec2(320.0, 520.0));
     assert!(styles_h(&h) < before - 100.0, "the style list moves up: {} → {}", before, styles_h(&h));
-    h.get_by_label("Script");
+    h.get_by_label("Translated script");
     h.get_by_label("Regular: Hello there.");
     let mut app = h.into_state();
     assert!(super::is_folded(&app, "script"));

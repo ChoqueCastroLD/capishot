@@ -345,8 +345,13 @@ pub fn tool_event(app: &mut PhotocraftApp, ev: ToolEvent, mods: egui::Modifiers)
             // Painting a type, shape, Smart Object or fill layer asks to rasterize it first
             // (⌥-click with the Clone Stamp or Healing Brush only sets the source).
             let sets_source = matches!(tool, Tool::CloneStamp | Tool::Healing) && mods.alt;
+            // Over a layer without pixels (the text just placed) the Remove tools clean the page.
+            let on_page = matches!(tool, Tool::Remove | Tool::RemoveAi)
+                && paint_target(app) == json!("pixels")
+                && photocraft_engine::clean_target::page(&app.session, Some((x.floor() as i32, y.floor() as i32))).is_some();
+            let on_active = !sets_source && !on_page;
             // Painting on or moving a hidden layer is refused at the press, as in Photoshop (#571).
-            if !sets_source && let Some(why) = hidden_target(app, tool) {
+            if on_active && let Some(why) = hidden_target(app, tool) {
                 app.ui.status = why.into();
                 app.ui.status_error = true;
                 return;
@@ -357,7 +362,7 @@ pub fn tool_event(app: &mut PhotocraftApp, ev: ToolEvent, mods: egui::Modifiers)
                 busy_notice(app, &job);
                 return;
             }
-            if !sets_source && crate::rasterize_prompt::intercept(app, tool, x, y, pressure) {
+            if on_active && crate::rasterize_prompt::intercept(app, tool, x, y, pressure) {
                 return;
             }
             // ⌘ with a selection tool is the Move tool for the drag: outside the selection (or

@@ -49,6 +49,26 @@ fn prompt(app: &PhotocraftApp) -> Option<&crate::state::Dialog> {
     app.ui.dialogs.iter().find(|d| owns(&d.fields))
 }
 
+/// After lettering, the text layer is the active one: a clean is for the page under it, and the
+/// text stays a text.
+#[test]
+fn the_remove_tools_clean_the_page_under_a_text_without_asking() {
+    let mut app = app_with(Kind::Type);
+    let page = app.session.active().unwrap().doc.layers[0].id;
+    app.run("layer.select", json!({"layer": page.0})).unwrap();
+    app.run("paint.stroke", json!({"points": [[90, 60]], "size": 8, "hardness": 100, "color": "#000000"})).unwrap();
+    app.run("layer.select", json!({"layer": app.session.active().unwrap().doc.layers[1].id.0})).unwrap();
+    let blob = |app: &PhotocraftApp| app.session.active().unwrap().doc.layer(page).unwrap().surface().unwrap().rgba(90, 60)[0];
+    assert!(blob(&app) < 0.1);
+    app.ui.tool = Tool::Remove;
+    app.session.tools.brush.size = 20.0;
+    let before = past(&app);
+    click(&mut app, 90.0, 60.0);
+    assert!(prompt(&app).is_none(), "asked to rasterize the text");
+    assert!(blob(&app) > 0.9, "{}", app.ui.status);
+    assert_eq!((active_content(&app), past(&app)), (kind_name(Kind::Type), before + 1));
+}
+
 #[test]
 fn ok_rasterizes_then_paints_as_two_history_states() {
     for kind in Kind::ALL {

@@ -114,6 +114,7 @@ pub const SHELL_COMMANDS: &[(&str, &str, &[&str], Option<&str>)] = &[
     ("window.theme.create", "Create Theme…", &["Window", "Theme"], None),
     ("window.theme.load", "Load Theme…", &["Window", "Theme"], None),
     ("edit.search", "Search…", &["Edit"], Some("Cmd+F")),
+    ("help.guide", "Quick Guide for Scans", &["Help"], None),
     ("help.github", "Capishot on GitHub", &["Help"], None),
     ("help.reportIssue", "Report an Issue…", &["Help"], None),
     ("help.psdCompiler", "psd-compiler on GitHub", &["Help"], None),

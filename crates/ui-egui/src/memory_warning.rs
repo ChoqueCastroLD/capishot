@@ -163,7 +163,7 @@ pub fn after_open(app: &mut PhotocraftApp, document: photocraft_doc::DocId) {
     let id = crate::notices::post(app, BIG_PAGE_TITLE, lines, false, None);
     if let Some(n) = app.ui.notices.iter_mut().find(|n| n.id == id) {
         n.args = vec![("mp".into(), mp), ("gb".into(), gb)];
-        n.actions = vec![crate::notices::NoticeAction { label: "Image Size…".into(), command: "image.imageSize".into() }];
+        n.actions = vec![crate::notices::NoticeAction { label: "Image Size…".into(), command: "image.imageSize".into(), ..Default::default() }];
     }
 }
 

@@ -292,7 +292,7 @@ impl PhotocraftApp {
     pub fn open_failed(&mut self, name: &str, err: &str) {
         self.failed({
             let template = "Couldn't open {name}: {error}";
-            crate::i18n::fmt(tl!(template), &[("name", name), ("error", err)])
+            crate::i18n::fmt(tl!(template), &[("name", name), ("error", crate::i18n::t(err))])
         });
     }
 

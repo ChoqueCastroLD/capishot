@@ -379,13 +379,16 @@ pub const VIEW_MENU: &[Row] = &[
 /// the view itself.
 pub const FILL_SCREEN: &str = "view.fillScreen";
 
-/// Photoshop's selection-tool context menu with an active selection, in its order. Its Generative
-/// Fill row has no Capishot command and is left out. Rows stay visible and grey out exactly like
-/// their menu-bar twins.
+/// Photoshop's selection-tool context menu with an active selection, in its order, and after
+/// Feather the Expand and Contract that cleaning a page takes all day (scanlators looked for them
+/// here, not in Select › Modify). Its Generative Fill row has no Capishot command and is left out.
+/// Rows stay visible and grey out exactly like their menu-bar twins.
 pub const SELECTION_MENU: &[Row] = &[
     Some(("Deselect", "select.deselect")),
     Some(("Select Inverse", "select.inverse")),
     Some(("Feather…", "select.modify.feather")),
+    Some(("Expand…", "select.modify.expand")),
+    Some(("Contract…", "select.modify.contract")),
     Some(("Select and Mask…", "select.selectAndMask")),
     None,
     Some(("Save Selection…", "select.saveSelection")),

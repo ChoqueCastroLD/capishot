@@ -60,6 +60,7 @@ fn errors_carry_a_class_never_the_message() {
     assert_eq!(error_kind("noBubble (beyondWindow): no bubble found here: the light area reaches past the window"), "no_target");
     assert_eq!(error_kind("notPlain: the background of this bubble is not plain"), "no_target");
     assert_eq!(error_kind("PSD: unexpected end of data"), "decode");
+    assert_eq!(error_kind(&photocraft_io::IoError::Empty.to_string()), "empty_file");
     assert_eq!(error_kind("the user cancelled"), "cancelled");
     assert_eq!(error_kind("“Remove with AI” is still running on this document; wait for it to finish or cancel it (Esc)"), "busy");
     assert_eq!(error_kind("¯\\_(ツ)_/¯"), "other");
@@ -721,6 +722,7 @@ fn an_ai_job_reports_model_device_and_region_only() {
     assert_eq!((&runs[1]["ok"], &runs[1]["region"]), (&json!(false), &json!("24-50")));
     assert_eq!(ai_device_class("anything", true), "cpu");
     assert_eq!(ai_device_class("WebGPU", false), "webgpu");
+    assert_eq!(ai_device_class("Vulkan: NVIDIA GeForce RTX 4060", false), "wgpu");
     assert_eq!(ai_device_class("NVIDIA", false), "other");
 }
 

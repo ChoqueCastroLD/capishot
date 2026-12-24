@@ -651,8 +651,8 @@
 	Legacy Macintosh RGB	RGB legacy Macintosh
 	Internet Standard RGB	RGB standard Internet
 	Monitor RGB	RGB monitor
-	Color Blindness — Protanopia-type	Daltonismo — tipo protanopia
-	Color Blindness — Deuteranopia-type	Daltonismo — tipo deuteranopia
+	Color Blindness (protanopia)	Daltonismo (tipo protanopia)
+	Color Blindness (deuteranopia)	Daltonismo (tipo deuteranopia)
 	Zoom In	Ingrandisci
 	Zoom Out	Riduci
 	Fit on Screen	Adatta a schermo
@@ -1387,7 +1387,7 @@
 	Photo Filter	Filtro fotografico
 	Capishot	Capishot
 	Capishot Manages Colors	Capishot gestisce i colori
-	Capishot — an open-source, native image editor written in Rust.	Capishot — editor immagini nativo open-source scritto in Rust.
+	Capishot, an open-source, native image editor written in Rust.	Capishot, editor immagini nativo open-source scritto in Rust.
 	Pin Depth:	Profondità pin:
 	Pixel Length:	Lunghezza pixel:
 	Pixels/Centimeter	Pixel/Centimetro
@@ -2615,7 +2615,7 @@ fontWeight	Italic	Corsivo
 	Color to Alpha…	Colore ad alfa…
 	Transparency Threshold	Soglia di trasparenza
 	Opacity Threshold	Soglia di opacità
-	Capishot — Screen Color Picker	Capishot — Selettore colore schermo
+	Capishot · Screen Color Picker	Capishot · Selettore colore schermo
 
 	Rasterize svg groups deeper than	Rasterizza i gruppi SVG oltre questa profondità
 	0 turns this threshold off; SVG groups nested deeper than 100 levels are always rasterized.	0 disattiva questa soglia; i gruppi SVG annidati oltre 100 livelli vengono sempre rasterizzati.
@@ -2704,10 +2704,10 @@ fontWeight	Italic	Corsivo
 	This browser build keeps undo history in memory. Scratch disk settings apply to the desktop app.	Questa versione browser conserva la cronologia di annullamento in memoria. Le impostazioni dei dischi di memoria virtuale valgono per l’app desktop.
 	Memory budget (MiB)	Budget memoria (MiB)
 	Undo disk budget (MiB)	Budget disco per annullamento (MiB)
-	No subject found — try Object Selection or the Lasso	Nessun soggetto trovato — prova Selezione oggetto o il Lazo
+	No subject found. Try Object Selection or the Lasso	Nessun soggetto trovato. Prova Selezione oggetto o il Lazo
 	Quick Selection found nothing there	Selezione rapida non ha trovato nulla lì
-	Object Selection found nothing there — try a tighter rectangle	Selezione oggetto non ha trovato nulla lì — prova un rettangolo più stretto
-	No subject found — try a rectangle around the object	Nessun soggetto trovato — prova un rettangolo attorno all'oggetto
+	Object Selection found nothing there. Try a tighter rectangle	Selezione oggetto non ha trovato nulla lì. Prova un rettangolo più stretto
+	No subject found. Try a rectangle around the object	Nessun soggetto trovato. Prova un rettangolo attorno all'oggetto
 	Next Document	Documento successivo
 	Previous Document	Documento precedente
 	Appearance Settings…	Impostazioni aspetto…
@@ -4440,8 +4440,8 @@ navigator	Zoom	Zoom
 	{shortcut} assigned.	{shortcut} assegnata.
 	{shortcut} is already in use by {commands} and will be removed from it when you click OK.	{shortcut} è già usata da {commands} e verrà rimossa quando fai clic su OK.
 	Object Finder	Ricerca oggetti
-	No object found there — drag a rectangle around it	Nessun oggetto trovato lì: trascina un rettangolo intorno
-	The active layer has no pixels here — turn on Sample All Layers or select a layer with pixels	Il livello attivo non ha pixel qui: attiva Campiona tutti i livelli o seleziona un livello con pixel
+	No object found there. Drag a rectangle around it	Nessun oggetto trovato lì: trascina un rettangolo intorno
+	The active layer has no pixels here. Turn on Sample All Layers or select a layer with pixels	Il livello attivo non ha pixel qui: attiva Campiona tutti i livelli o seleziona un livello con pixel
 	Remove after each stroke	Rimuovi dopo ogni tratto
 	Apply the removal ({key})	Applica la rimozione ({key})
 	Strokes to remove: {n} (Enter applies, Esc cancels)	Tratti da rimuovere: {n} (Invio applica, Esc annulla)
@@ -5101,7 +5101,6 @@ shape	Appearance	Aspetto
 	My Themes	I miei temi
 	This layer is empty here: choose the layer with the page	Questo livello è vuoto qui: scegli il livello con la pagina
 	This stroke is outside the page	Questo tratto è fuori dalla pagina
-	This stroke covers nothing that can change: check the selection	Questo tratto non copre nulla che si possa modificare: controlla la selezione
 	Nothing is left around this stroke to fill it from	Non resta nulla attorno a questo tratto con cui riempirlo
 	Text Selection Tool	Strumento Selezione testo
 	Text Selection	Selezione testo

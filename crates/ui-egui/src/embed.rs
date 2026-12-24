@@ -18,7 +18,7 @@ use photocraft_engine::Session;
 use photocraft_engine::jobs::JobEvent;
 use serde_json::Value;
 
-pub use crate::canvas::{EmbedTile, MAX_TILES, TileCamera, TileDrawn};
+pub use crate::canvas::{EmbedTile, MAX_TILES, TileCamera, TileDrawn, whole_on_screen};
 
 use crate::canvas::ViewXform;
 use crate::state::Tool;
@@ -495,6 +495,7 @@ fn windows(app: &mut PhotocraftApp, ctx: &egui::Context) {
     crate::ai_models_ui::window(app, ctx);
     crate::bubble_type_ui::style_bar(app, ctx);
     crate::bubble_type_ui::picker(app, ctx);
+    crate::refusal::tick(app);
     crate::notices::show(app, ctx);
     crate::tool_toast::draw(app, ctx);
 }

@@ -417,7 +417,7 @@ fn selection_specific_options(app: &mut PhotocraftApp, ui: &mut egui::Ui, tool: 
             widgets::vline(ui, 22.0);
             if widgets::secondary_button(ui, tl!("Select Subject"), 0.0).clicked() {
                 let r = app.run("select.subject", json!({}));
-                crate::retouch_ui::report_smart_result(app, r, tl!("No subject found — try Object Selection or the Lasso"));
+                crate::retouch_ui::report_smart_result(app, r, tl!("No subject found. Try Object Selection or the Lasso"));
             }
             select_and_mask_button(app, ui);
         }

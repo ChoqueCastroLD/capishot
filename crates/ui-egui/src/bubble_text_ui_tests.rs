@@ -178,3 +178,37 @@ fn a_textured_bubble_is_refused_with_a_notice() {
     let n = h.state().ui.notices.iter().find(|n| n.tag.as_deref() == Some(crate::bubble_text_ui::NOTICE_TAG)).expect("a notice");
     assert_eq!(n.text(&n.title), "Este globo no tiene fondo liso; usa Quitar con IA");
 }
+
+/// Going from bubble to bubble faster than they are cleaned: every click counts, in order.
+#[test]
+fn a_click_while_a_bubble_is_being_cleaned_waits_for_it() {
+    let mut app = phone_app("es", |_, _| 1.0);
+    app.background_jobs = true;
+    let past = |app: &PhotocraftApp| app.session.active().unwrap().history.past_len();
+    let before = past(&app);
+    let click = |app: &mut PhotocraftApp| crate::bubble_text_ui::click(app, Tool::BubbleTextRemover, 400.0, 430.0);
+    click(&mut app);
+    assert_eq!(app.session.jobs().len(), 1);
+    click(&mut app);
+    assert_eq!((app.session.jobs().len(), app.bubble_clicks.len()), (1, 1), "it waits");
+    assert!(!app.ui.status_error, "refused: {}", app.ui.status);
+    let ctx = egui::Context::default();
+    for _ in 0..4000 {
+        crate::jobs_ui::tick(&mut app, &ctx);
+        if app.session.jobs().is_empty() && app.bubble_clicks.is_empty() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert_eq!((dark(&app), past(&app)), (0, before + 1));
+    // The second one ran: there was no text left to find.
+    assert!(app.ui.status_error, "{}", app.ui.status);
+    // Cancelled (Esc), what waits goes too.
+    app.run("edit.undo", json!({})).unwrap();
+    click(&mut app);
+    click(&mut app);
+    let job = app.session.jobs()[0].id;
+    app.session.cancel_job(job);
+    crate::jobs_ui::tick(&mut app, &ctx);
+    assert!(app.session.jobs().is_empty() && app.bubble_clicks.is_empty());
+}

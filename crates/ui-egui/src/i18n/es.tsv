@@ -657,8 +657,8 @@
 	Legacy Macintosh RGB	RGB heredado de Macintosh
 	Internet Standard RGB	RGB estándar de Internet
 	Monitor RGB	RGB del monitor
-	Color Blindness — Protanopia-type	Daltonismo — tipo protanopia
-	Color Blindness — Deuteranopia-type	Daltonismo — tipo deuteranopia
+	Color Blindness (protanopia)	Daltonismo (tipo protanopia)
+	Color Blindness (deuteranopia)	Daltonismo (tipo deuteranopia)
 	Zoom In	Acercar
 	Zoom Out	Alejar
 	Fit on Screen	Encajar en pantalla
@@ -1389,7 +1389,7 @@
 	Perceptual	Perceptual
 	Capishot	Capishot
 	Capishot Manages Colors	Capishot gestiona el color
-	Capishot — an open-source, native image editor written in Rust.	Capishot — un editor de imágenes nativo y de código abierto escrito en Rust.
+	Capishot, an open-source, native image editor written in Rust.	Capishot, un editor de imágenes nativo y de código abierto escrito en Rust.
 	Perspective Warp is not active	La deformación de perspectiva no está activa
 	Perspective Warp: draw planes along the image's perspective, then switch to Warp	Deformación de perspectiva: dibuje planos siguiendo la perspectiva de la imagen y luego cambie a Deformar
 	Photo Filter	Filtro de fotografía
@@ -2621,7 +2621,7 @@ fontWeight	Italic	Cursiva
 	Color to Alpha…	Color a alfa…
 	Transparency Threshold	Umbral de transparencia
 	Opacity Threshold	Umbral de opacidad
-	Capishot — Screen Color Picker	Capishot — Selector de color de pantalla
+	Capishot · Screen Color Picker	Capishot · Selector de color de pantalla
 
 	Rasterize svg groups deeper than	Rasterizar grupos SVG con mayor profundidad
 	0 turns this threshold off; SVG groups nested deeper than 100 levels are always rasterized.	0 desactiva este umbral; los grupos SVG anidados a más de 100 niveles siempre se rasterizan.
@@ -2710,10 +2710,10 @@ fontWeight	Italic	Cursiva
 	Undo disk space grows only when needed, up to this limit. Zero disables disk caching. Scratch paths apply to the next cache session.	El espacio en disco para deshacer crece solo cuando se necesita, hasta este límite. Cero desactiva la caché en disco. Las rutas temporales se aplican a la siguiente sesión de caché.
 	This browser build keeps undo history in memory. Scratch disk settings apply to the desktop app.	Esta versión del navegador conserva el historial de deshacer en memoria. Los ajustes de disco temporal se aplican a la aplicación de escritorio.
 	Use finite lengths and a positive pattern total	Use longitudes finitas y un total de patrón positivo
-	No subject found — try Object Selection or the Lasso	No se encontró ningún sujeto — pruebe Selección de objetos o el Lazo
+	No subject found. Try Object Selection or the Lasso	No se encontró ningún sujeto. Pruebe Selección de objetos o el Lazo
 	Quick Selection found nothing there	Selección rápida no encontró nada ahí
-	Object Selection found nothing there — try a tighter rectangle	Selección de objetos no encontró nada ahí — pruebe un rectángulo más ajustado
-	No subject found — try a rectangle around the object	No se encontró ningún sujeto — pruebe un rectángulo alrededor del objeto
+	Object Selection found nothing there. Try a tighter rectangle	Selección de objetos no encontró nada ahí. Pruebe un rectángulo más ajustado
+	No subject found. Try a rectangle around the object	No se encontró ningún sujeto. Pruebe un rectángulo alrededor del objeto
 	Click the first point or press {key} to close · {del} removes a point · Esc cancels	Haga clic en el primer punto o pulse {key} para cerrar · {del} elimina un punto · Esc cancela
 	Click, then move along an edge · click to fasten a point · {alt}-click for a straight segment · double-click to close	Haga clic y siga un borde · haga clic para fijar un punto · {alt}-clic para un segmento recto · doble clic para cerrar
 	Follows only edges this close to the pointer ([ and ] change it)	Solo sigue bordes así de cerca del puntero ([ y ] lo cambian)
@@ -3388,8 +3388,8 @@ curves	Smooth	Suavizar
 	Medium Blue	Azul medio
 	Light Gray	Gris claro
 	Object Finder	Buscador de objetos
-	No object found there — drag a rectangle around it	No se encontró ningún objeto ahí; arrastra un rectángulo a su alrededor
-	The active layer has no pixels here — turn on Sample All Layers or select a layer with pixels	La capa activa no tiene píxeles aquí; activa Muestrear todas las capas o selecciona una capa con píxeles
+	No object found there. Drag a rectangle around it	No se encontró ningún objeto ahí; arrastra un rectángulo a su alrededor
+	The active layer has no pixels here. Turn on Sample All Layers or select a layer with pixels	La capa activa no tiene píxeles aquí; activa Muestrear todas las capas o selecciona una capa con píxeles
 	Remove after each stroke	Eliminar después de cada trazo
 	Apply the removal ({key})	Aplicar la eliminación ({key})
 	Strokes to remove: {n} (Enter applies, Esc cancels)	Trazos por eliminar: {n} (Intro aplica, Esc cancela)
@@ -5271,9 +5271,10 @@ fontTab	Find More	Buscar más
 	Capishot {version} ready to install	Capishot {version} listo para instalar
 	Update download cancelled	Descarga de la actualización cancelada
 	It will be installed when you close Capishot.	Se instalará cuando cierres Capishot.
-	Capishot restarts to install it; open documents ask to be saved first.	Capishot se reinicia para instalarla; antes te pedirá guardar los documentos abiertos.
 	Restart and Update	Reiniciar y actualizar
 	Updated to Capishot {version}	Actualizado a Capishot {version}
+	Restart Windows to finish updating to Capishot {version}	Reinicia Windows para terminar de actualizar a Capishot {version}
+	Choose Restart, not Shut down.	Elige Reiniciar, no Apagar.
 	Capishot {version} wasn't installed	Capishot {version} no se instaló
 	The update was cancelled (the administrator prompt was declined).	Se canceló la actualización (se rechazó la solicitud de administrador).
 	No release notes	No hay notas de la versión
@@ -5472,7 +5473,6 @@ fontTab	Find More	Buscar más
 	Dot Gain 30%-compatible	Ganancia de punto 30 % (compatible)
 	This layer is empty here: choose the layer with the page	Esta capa está vacía aquí: elige la capa que tiene la página
 	This stroke is outside the page	Este trazo está fuera de la página
-	This stroke covers nothing that can change: check the selection	Este trazo no cubre nada que se pueda cambiar: revisa la selección
 	Nothing is left around this stroke to fill it from	No queda nada alrededor de este trazo para rellenarlo
 	Text Selection Tool	Herramienta Selección de texto
 	Text Selection	Selección de texto
@@ -5664,3 +5664,23 @@ fontTab	Find More	Buscar más
 	it was closed	se cerró
 	cancelled	cancelado
 	not saved	no se guardó
+
+# What a command refused, and the button that solves it (refusal.rs)
+	Open an image first	Abre primero una imagen
+	Choose a layer in the Layers panel first	Elige primero una capa en el panel Capas
+	This is the only layer, and a document needs at least one	Es la única capa, y un documento necesita al menos una
+	Select what to clean first	Selecciona primero lo que quieres limpiar
+	The layer “{layer}” is hidden	La capa «{layer}» está oculta
+	The layer “{layer}” is locked	La capa «{layer}» está bloqueada
+	“{layer}” is a group, with no pixels of its own. Choose a layer inside it or make a new one	«{layer}» es un grupo y no tiene píxeles propios. Elige una capa de dentro o crea una nueva
+	“{layer}” has no pixels to edit. Choose another layer or make a new one	«{layer}» no tiene píxeles que editar. Elige otra capa o crea una nueva
+	This stroke is outside the selection	Este trazo está fuera de la selección
+	This stroke covers nothing that can change	Este trazo no cubre nada que se pueda cambiar
+	{command} can't be used now ({why})	«{command}» no se puede usar ahora ({why})
+	Show Layer	Mostrar capa
+	There is no path yet	Todavía no hay ningún trazado
+	There is nothing to copy there on this layer	En esta capa no hay nada que copiar ahí
+	This layer has nothing here. Turn on Sample All Layers or choose the layer with the page	Esta capa no tiene nada aquí. Activa «Muestrear todas las capas» o elige la capa de la página
+	the file is empty (0 bytes)	el archivo está vacío (0 bytes)
+	Quick Guide for Scans	Guía rápida para scans
+	Translated script	Guion traducido

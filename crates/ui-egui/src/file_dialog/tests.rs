@@ -1324,24 +1324,24 @@ fn render_video_menu_asks_for_directory_and_writes_frames_only_after_confirmatio
 }
 
 /// How many times each path was written, standing in for its size and modification time.
-type Disk = Rc<RefCell<std::collections::HashMap<String, u64>>>;
+type Disk = std::sync::Arc<std::sync::Mutex<std::collections::HashMap<String, u64>>>;
 
 /// Gives `app` file stamps from a fake disk that its own writes update too.
 fn on_disk(app: &mut PhotocraftApp) -> Disk {
     let disk = Disk::default();
     let (read, wrote) = (disk.clone(), disk.clone());
-    app.services.file_stamp = Some(Box::new(move |path| read.borrow().get(path).map(|&n| crate::FileStamp { len: n, modified: None })));
+    app.services.file_stamp = Some(std::sync::Arc::new(move |path| read.lock().unwrap().get(path).map(|&n| crate::FileStamp { len: n, modified: None })));
     let mut write = app.services.write.take().unwrap();
     app.services.write = Some(Box::new(move |path, bytes| {
         write(path, bytes)?;
-        *wrote.borrow_mut().entry(path.to_string()).or_default() += 1;
+        *wrote.lock().unwrap().entry(path.to_string()).or_default() += 1;
         Ok(())
     }));
     disk
 }
 
 fn changed_by_another_app(disk: &Disk, path: &str) {
-    *disk.borrow_mut().entry(path.to_string()).or_default() += 1;
+    *disk.lock().unwrap().entry(path.to_string()).or_default() += 1;
 }
 
 fn disk_prompt(app: &PhotocraftApp) -> Option<&crate::state::Dialog> {

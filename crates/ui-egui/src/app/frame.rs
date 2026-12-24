@@ -300,6 +300,7 @@ impl PhotocraftApp {
     /// wait modal took the frame (its input, IME and window check already handled).
     fn ui_body(&mut self, ui: &mut egui::Ui) -> bool {
         let ctx = ui.ctx().clone();
+        crate::refusal::tick(self);
         lut_library_ui::end_stale_preview(self, &ctx);
         // A text field's right-click menu, before any field is drawn (text_field_menu.rs).
         text_field_menu::show(&ctx);
@@ -461,6 +462,7 @@ impl PhotocraftApp {
         if self.simple && !self.ui_hidden {
             crate::menus::mobile_menu::show(self, &ctx);
         }
+        crate::refusal::tick(self);
         notices::show(self, &ctx);
         crate::tool_toast::draw(self, &ctx);
         gpu_status::warm_up(self, &ctx);

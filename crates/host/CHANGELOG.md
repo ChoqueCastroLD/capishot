@@ -6,6 +6,27 @@ Every change to the stable API is listed here with the commit to pin. Breaking c
 may change in any commit; their changes are listed under **Experimental**. A change to the
 `[patch]` pins (README.md) is listed too: copy the blocks again when you move the pin.
 
+## API_VERSION 1, additions (a whole page or one still filling in; Capikoma requests 29 and 30)
+
+- `view::ViewOutput::complete` and `view::TileOutput::complete`: the document is drawn wherever the
+  view (or the tile) shows it. False without a drawn document, and while a page fills in from blank
+  over some frames (just opened, or its size changed): keep your own picture of it over the canvas
+  until it is true.
+- `type.edit` with the text a layer already says answers `info` and changes nothing: no redraw of
+  the layer, no history step.
+- `edit.removeAi`, `edit.inpaintAi` and `paint.remove` without `layer`, on a layer that holds no
+  pixels (a text, a group, an adjustment), work on the page under it: the nearest pixel layer that
+  is shown, unlocked and has something there. They refused before. The active layer stays. With
+  strokes on a pixel layer that is blank there, over others that aren't, they fill from what is
+  seen, into that layer (before: `{"changed": false}`).
+- `edit.removeBubbleText` takes the faint light edge a scan leaves around letters, and a white
+  outline of theirs, with the letters: grey balloons kept their ghost.
+- On Direct3D 12 the canvas composites on the GPU: the driver's compiler refused the shader that
+  draws several layers in a pass, it was asked again on every edit, and the CPU drew the page. A
+  pipeline a driver refuses is now asked for once, and none is built on a frame.
+- Manga LaMa on wgpu goes back to the GPU when it is loaded again. After the model had been let go
+  once (`release`, or a minute idle in the app) every later run was on the CPU.
+
 ## API_VERSION 1, behaviour (Move drags never loop, bounded GPU waits, AI on 2 cores)
 
 - No API change. A Move drag whose cache, made ahead at another level, couldn't draw the view no

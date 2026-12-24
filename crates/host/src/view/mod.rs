@@ -345,6 +345,10 @@ pub struct ViewOutput {
     pub hover: Option<[f64; 2]>,
     /// The editor took keys this frame.
     pub took_keys: bool,
+    /// The document is drawn wherever the view shows it. False without a drawn document, and while
+    /// a page fills in from blank over some frames (just opened, or its size changed): it is
+    /// see-through where it isn't drawn yet, so keep your own picture of it over the canvas.
+    pub complete: bool,
     overlay: Option<Overlay>,
 }
 
@@ -373,6 +377,8 @@ pub struct TileOutput {
     pub transform: Option<CanvasTransform>,
     /// The document point under the pointer, when it is over this canvas.
     pub hover: Option<[f64; 2]>,
+    /// The page is drawn wherever this tile shows it, as [`ViewOutput::complete`].
+    pub complete: bool,
     /// Why it wasn't drawn: no such document or view, a rect without an area, more than
     /// [`MAX_TILES`] tiles, [`Mode::Full`]. Reported every frame it holds.
     pub error: Option<String>,
@@ -634,6 +640,7 @@ impl CapishotView {
                     live: d.is_some_and(|d| d.live),
                     transform,
                     hover: transform.and_then(|x| pointer.and_then(|p| x.doc_at(p))),
+                    complete: d.is_some_and(|d| d.complete),
                     error: match d {
                         Some(d) => d.error.clone(),
                         None => Some("no tiles were drawn this frame: Mode::Full, or see ViewEvent::Failed".into()),
@@ -688,6 +695,7 @@ impl CapishotView {
             transform: frame.transform,
             hover,
             took_keys: frame.took_keys,
+            complete: frame.complete,
             overlay,
         };
         (output, frame.tiles)
@@ -813,7 +821,8 @@ impl CapishotView {
             self.synced_tool = Some(now.clone());
             now
         });
-        (Lent { jobs: f.jobs, document, transform, took_keys: f.took_keys, tiles: f.tiles }, events, tool)
+        let complete = transform.is_some() && document.is_some_and(|d| embed::whole_on_screen(&self.app, d.into()));
+        (Lent { jobs: f.jobs, document, transform, took_keys: f.took_keys, complete, tiles: f.tiles }, events, tool)
     }
 
     /// The queued requests, against the lent session.
@@ -876,6 +885,7 @@ struct Lent {
     document: Option<DocumentId>,
     transform: Option<CanvasTransform>,
     took_keys: bool,
+    complete: bool,
     tiles: Vec<embed::TileDrawn>,
 }
 

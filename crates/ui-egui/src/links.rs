@@ -4,13 +4,15 @@ use serde_json::{Value, json};
 
 use crate::PhotocraftApp;
 
+/// How a chapter is cleaned and lettered, step by step (in Spanish, for the people who use it most).
+pub const GUIDE: &str = "https://capichan.com/capishot/guia/";
 pub const GITHUB: &str = "https://github.com/ChoqueCastroLD/capishot";
 pub const ISSUES: &str = "https://github.com/ChoqueCastroLD/capishot/issues";
 pub const PSD_COMPILER: &str = "https://github.com/ChoqueCastroLD/psd-compiler-cli";
 pub const UPSTREAM: &str = "https://github.com/storytold/photocraft";
 
 /// Help-menu link commands: (id, url). Labels live in `menus::UI_COMMANDS`.
-pub const COMMANDS: &[(&str, &str)] = &[("help.github", GITHUB), ("help.reportIssue", ISSUES), ("help.psdCompiler", PSD_COMPILER), ("help.upstream", UPSTREAM)];
+pub const COMMANDS: &[(&str, &str)] = &[("help.guide", GUIDE), ("help.github", GITHUB), ("help.reportIssue", ISSUES), ("help.psdCompiler", PSD_COMPILER), ("help.upstream", UPSTREAM)];
 
 pub fn url_for(id: &str) -> Option<&'static str> {
     COMMANDS.iter().find(|c| c.0 == id).map(|c| c.1)
@@ -28,15 +30,15 @@ pub fn open(app: &mut PhotocraftApp, ctx: &egui::Context, url: &str) -> Value {
     json!({"url": url})
 }
 
-/// "GitHub · psd-compiler · Capishot" as links, centred. Clicks route through [`open`] (the
+/// The guide and the projects as links, centred. Clicks route through [`open`] (the
 /// platform browser service) rather than `ui.hyperlink_to`, which uses the unreliable `ctx.open_url`.
 pub fn link_row(app: &mut PhotocraftApp, ui: &mut egui::Ui) {
     let t = crate::theme::Tokens::get(ui.ctx());
-    let links = [(tl!("GitHub"), GITHUB), (tl!("psd-compiler"), PSD_COMPILER), (tl!("Based on PhotoCraft"), UPSTREAM)];
+    let links = [(tl!("Quick Guide for Scans"), GUIDE), (tl!("GitHub"), GITHUB), (tl!("psd-compiler"), PSD_COMPILER), (tl!("Based on PhotoCraft"), UPSTREAM)];
     let font = egui::FontId::proportional(12.5);
     let sep = "  ·  ";
     let width: f32 = links.iter().map(|(l, _)| ui.painter().layout_no_wrap((*l).into(), font.clone(), t.text).size().x).sum::<f32>()
-        + 2.0 * ui.painter().layout_no_wrap(sep.into(), font.clone(), t.text).size().x;
+        + (links.len() - 1) as f32 * ui.painter().layout_no_wrap(sep.into(), font.clone(), t.text).size().x;
     let mut clicked: Option<&str> = None;
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 0.0;
@@ -89,7 +91,7 @@ mod tests {
     fn help_menu_lists_links_then_separator_then_system_info_and_about() {
         let app = PhotocraftApp::new(photocraft_engine::Session::new(), Default::default());
         let help: Vec<String> = crate::menus::menu_items(&app).into_iter().filter(|i| i.path == ["Help"]).map(|i| i.id).collect();
-        assert_eq!(help, ["help.github", "help.reportIssue", "help.psdCompiler", "help.upstream", "help.terms", "---", "help.systemInfo", "help.about"]);
+        assert_eq!(help, ["help.guide", "help.github", "help.reportIssue", "help.psdCompiler", "help.upstream", "help.terms", "---", "help.systemInfo", "help.about"]);
         for (id, _) in COMMANDS {
             assert!(crate::menus::is_live(id) && crate::menus::is_enabled(&app, id), "{id}");
         }
@@ -100,6 +102,7 @@ mod tests {
         let mut app = PhotocraftApp::new(photocraft_engine::Session::new(), Default::default());
         let ctx = egui::Context::default();
         for (id, url) in [
+            ("help.guide", "https://capichan.com/capishot/guia/"),
             ("help.github", "https://github.com/ChoqueCastroLD/capishot"),
             ("help.psdCompiler", "https://github.com/ChoqueCastroLD/psd-compiler-cli"),
             ("help.upstream", "https://github.com/storytold/photocraft"),

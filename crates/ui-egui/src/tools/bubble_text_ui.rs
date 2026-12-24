@@ -2,6 +2,9 @@
 //! without AI (`edit.removeBubbleText`), and its options bar (Sample All Layers, On a new layer,
 //! the text tolerance: automatic or a colour difference).
 
+use photocraft_doc::DocId;
+use photocraft_engine::bubble_text_cmds::ID;
+use photocraft_engine::jobs::{JobEvent, JobOutcome};
 use serde_json::{Value, json};
 
 use crate::PhotocraftApp;
@@ -39,14 +42,44 @@ pub fn click(app: &mut PhotocraftApp, tool: Tool, x: f64, y: f64) -> bool {
         return false;
     }
     let p = params(app, x, y);
-    match app.run(photocraft_engine::bubble_text_cmds::ID, p) {
-        Err(e) => refuse(app, &e),
-        Ok(_) => app.ui.notices.retain(|n| n.tag.as_deref() != Some(NOTICE_TAG)),
+    // The bubble before is still being cleaned: this one follows it. (Refused, going from bubble to
+    // bubble lost clicks on a page that takes a second each.)
+    if let Some(j) = app.session.active_job().filter(|j| j.command == ID)
+        && let Some(doc) = j.document
+    {
+        app.bubble_clicks.push_back((doc, p));
+    } else {
+        run(app, p);
     }
     true
 }
 
+fn run(app: &mut PhotocraftApp, p: Value) {
+    match app.run(ID, p) {
+        Err(e) => refuse(app, &e),
+        Ok(_) => app.ui.notices.retain(|n| n.tag.as_deref() != Some(NOTICE_TAG)),
+    }
+}
+
+/// The clean on `doc` ended: the next bubble clicked there, unless it was cancelled.
+pub(crate) fn run_ended(app: &mut PhotocraftApp, doc: DocId, cancelled: bool) {
+    let here = app.session.active().is_some_and(|st| st.doc.id == doc);
+    if cancelled || !here {
+        app.bubble_clicks.retain(|(d, _)| *d != doc);
+    } else if let Some(at) = app.bubble_clicks.iter().position(|(d, _)| *d == doc)
+        && let Some((_, p)) = app.bubble_clicks.remove(at)
+    {
+        run(app, p);
+    }
+}
+
 fn refuse(app: &mut PhotocraftApp, e: &str) {
+    // Another job has the page: `crate::refusal` says which.
+    if e.contains("is still running") {
+        app.ui.status = e.to_owned();
+        app.ui.status_error = true;
+        return;
+    }
     let why = refusal(e);
     app.ui.status = crate::i18n::t(why).to_string();
     app.ui.status_error = true;
@@ -59,14 +92,18 @@ fn refuse(app: &mut PhotocraftApp, e: &str) {
 }
 
 /// A click that ran as a background job (the browser threads build's worker pool) and was
-/// refused: the same notice as at once. True when the event was the tool's refusal.
-pub fn on_job_event(app: &mut PhotocraftApp, e: &photocraft_engine::jobs::JobEvent) -> bool {
-    if e.command != photocraft_engine::bubble_text_cmds::ID {
+/// refused: the same notice as at once, and the next bubble. True when the event was the tool's
+/// refusal.
+pub fn on_job_event(app: &mut PhotocraftApp, e: &JobEvent) -> bool {
+    if e.command != ID {
         return false;
     }
     match &e.outcome {
-        photocraft_engine::jobs::JobOutcome::Failed(err) => {
+        JobOutcome::Failed(err) => {
             refuse(app, err);
+            if let Some(doc) = e.document {
+                run_ended(app, doc, false);
+            }
             true
         }
         _ => false,

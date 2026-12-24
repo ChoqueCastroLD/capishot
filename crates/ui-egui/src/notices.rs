@@ -51,6 +51,9 @@ pub struct Notice {
 pub struct NoticeAction {
     pub label: String,
     pub command: String,
+    /// With params it runs at once; without, as from the menu (which may open its dialog).
+    #[serde(default, skip_serializing_if = "serde_json::Value::is_null")]
+    pub params: serde_json::Value,
 }
 
 impl Notice {
@@ -143,7 +146,7 @@ pub fn usage_statistics_notice(app: &mut PhotocraftApp) {
     let id = post(app, "Capishot sends anonymous usage statistics", lines, false, Some(USAGE_STATISTICS_DISMISSED));
     if let Some(notice) = app.ui.notices.iter_mut().find(|notice| notice.id == id) {
         notice.sticky = true;
-        notice.actions = vec![NoticeAction { label: "Open Preferences".to_owned(), command: "edit.preferences.general".to_owned() }];
+        notice.actions = vec![NoticeAction { label: "Open Preferences".to_owned(), command: "edit.preferences.general".to_owned(), ..Default::default() }];
     }
 }
 
@@ -282,6 +285,27 @@ fn expire(app: &mut PhotocraftApp, now: f64, hovered: bool, just_left: bool, aut
     next.is_finite().then_some(next)
 }
 
+/// The button `a` of notice `id` was pressed.
+pub(crate) fn act(app: &mut PhotocraftApp, ctx: &egui::Context, id: u64, a: NoticeAction) {
+    let r = if a.params.is_null() { crate::menus::invoke(app, ctx, &a.command, serde_json::json!({})) } else { app.run(&a.command, a.params) };
+    match r {
+        // What was in the way is out of it.
+        Ok(_) => {
+            if app.ui.notices.iter().any(|n| n.id == id && n.tag.as_deref() == Some(crate::refusal::TAG)) {
+                app.ui.notices.retain(|n| n.id != id);
+                app.ui.status.clear();
+                app.ui.status_error = false;
+            }
+            app.sync_views();
+        }
+        Err(e) if e == crate::file_dialog::CANCELLED => {}
+        Err(e) => {
+            app.ui.status = e;
+            app.ui.status_error = true;
+        }
+    }
+}
+
 /// Draw the notices; each has a close button. When Interface › Notification › Auto Hide Notices
 /// is on, a notice disappears once its delay is up unless the pointer rests on the stack.
 pub fn show(app: &mut PhotocraftApp, ctx: &egui::Context) {
@@ -291,7 +315,7 @@ pub fn show(app: &mut PhotocraftApp, ctx: &egui::Context) {
     }
     let t = crate::theme::Tokens::get(ctx);
     let mut dismiss_id = None;
-    let mut run: Option<String> = None;
+    let mut run: Option<(u64, NoticeAction)> = None;
     // Clear the status bar (~24 px) and leave the dock's edge some air.
     // The simple interface: under its top bars, the window's width (bottom right, they covered
     // the Capi button and the tool bars).
@@ -338,7 +362,7 @@ pub fn show(app: &mut PhotocraftApp, ctx: &egui::Context) {
                             ui.horizontal_wrapped(|ui| {
                                 for a in &n.actions {
                                     if crate::widgets::secondary_button(ui, crate::i18n::t(&a.label), 0.0).clicked() {
-                                        run = Some(a.command.clone());
+                                        run = Some((n.id, a.clone()));
                                     }
                                 }
                             });
@@ -350,12 +374,8 @@ pub fn show(app: &mut PhotocraftApp, ctx: &egui::Context) {
     if let Some(id) = dismiss_id {
         dismiss(app, id);
     }
-    if let Some(command) = run
-        && let Err(e) = crate::menus::invoke(app, ctx, &command, serde_json::json!({}))
-        && e != crate::file_dialog::CANCELLED
-    {
-        app.ui.status = e;
-        app.ui.status_error = true;
+    if let Some((id, a)) = run {
+        act(app, ctx, id, a);
     }
     let (auto_hide, duration) = {
         let i = &app.session.prefs().interface;

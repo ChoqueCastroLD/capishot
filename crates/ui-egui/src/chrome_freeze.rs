@@ -6,6 +6,9 @@
 //! gives the canvas the area it had, instead of building the chrome again. The canvas area is a
 //! child `Ui` with a fixed id, so the canvas's widget ids don't depend on what the chrome built.
 //!
+//! So does it on the frames of a selection's marching ants, ten a second for as long as there is a
+//! selection ([`resting`]).
+//!
 //! A frame builds the chrome for real (and keeps its shapes) whenever anything it shows could
 //! have changed: no gesture, the pointer outside the canvas, any input besides pointer moves, a
 //! different window size, scale, theme, tool, document, revision, layer selection or status
@@ -105,6 +108,25 @@ fn may_reuse(app: &PhotocraftApp, ctx: &egui::Context, layer: LayerId) -> bool {
         && !ctx.text_edit_focused()
 }
 
+/// Whether this frame is only a step of the marching ants: no input, nothing asked for a frame
+/// sooner (an animation, a worker's result), and nothing on the chrome under the pointer, focused,
+/// being typed in or showing a job's progress.
+fn resting(app: &PhotocraftApp, ctx: &egui::Context) -> bool {
+    app.session.active().is_some_and(|st| st.doc.selection.is_some())
+        && app.ui.text_edit.is_none()
+        && app.ui.transform.is_none()
+        && !app.session.has_jobs()
+        && !ctx.requested_repaint_last_pass()
+        && !ctx.any_popup_open()
+        && ctx.memory(|m| m.focused().is_none())
+        && ctx.input(|i| {
+            f64::from(i.unstable_dt) > crate::canvas::ANTS_STEP * 0.9
+                && i.events.is_empty()
+                && !i.pointer.any_down()
+                && i.pointer.latest_pos().is_none_or(|p| app.last_canvas_rect.contains(p))
+        })
+}
+
 /// Shows the chrome with `draw`, or repaints it from the last frame's shapes while a canvas
 /// gesture runs (see the module docs). `chrome` is whether the frame may do that: false when the
 /// chrome is hidden (screen modes) or when `draw` draws the canvas itself (a custom docking
@@ -115,7 +137,7 @@ pub fn show(app: &mut PhotocraftApp, ui: &mut egui::Ui, chrome: bool, draw: impl
     let key = key(app, &ctx, ui, chrome);
     let layer = ui.layer_id();
     if chrome
-        && may_reuse(app, &ctx, layer)
+        && (may_reuse(app, &ctx, layer) || resting(app, &ctx))
         && app.chrome_freeze.reused < REFRESH_FRAMES
         && let Some(s) = app.chrome_freeze.snap.as_ref().filter(|s| s.key == key && s.layer == layer)
     {
@@ -215,4 +237,45 @@ fn install_recorder(ctx: &egui::Context) {
 /// The canvas area's `Ui`: a child of `ui` over `area` with a fixed id (see the module docs).
 pub fn canvas_ui(ui: &mut egui::Ui, area: Rect) -> egui::Ui {
     ui.new_child(egui::UiBuilder::new().scope_id(egui::Id::unique("photocraft-canvas-area")).max_rect(area).layout(*ui.layout()))
+}
+
+#[cfg(test)]
+mod tests {
+    use egui_kittest::Harness;
+    use serde_json::json;
+
+    use super::*;
+
+    /// A selection keeps its ants marching for as long as it is there: each step laid out every
+    /// panel again, ten times a second, also behind the browser.
+    #[test]
+    fn a_step_of_the_ants_repaints_the_panels_and_none_is_asked_for_behind_other_windows() {
+        let mut app = PhotocraftApp::new(photocraft_engine::Session::new(), crate::Services::default());
+        app.run("file.new", json!({"width": 600, "height": 400, "background": "white"})).unwrap();
+        app.run("select.rect", json!({"x": 100, "y": 100, "width": 200, "height": 150})).unwrap();
+        app.ui.notices.clear();
+        let mut h = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).with_step_dt(crate::canvas::ANTS_STEP as f32).build_eframe(move |cc| {
+            PhotocraftApp::setup_context(&cc.egui_ctx, Default::default());
+            app
+        });
+        let wake = |h: &Harness<'_, PhotocraftApp>| h.output().viewport_output[&egui::ViewportId::ROOT].repaint_delay.as_secs_f64();
+        let reused = |h: &mut Harness<'_, PhotocraftApp>, steps: u64| {
+            let before = h.state().perf_counters.chrome_reused;
+            (0..steps).for_each(|_| h.step());
+            h.state().perf_counters.chrome_reused - before
+        };
+        reused(&mut h, 40);
+        let n = reused(&mut h, 30);
+        assert!(n >= 25, "the panels are laid out for the ants: {n} of 30, {:?}", h.ctx.repaint_causes());
+        assert!(wake(&h) <= crate::canvas::ANTS_STEP, "they stopped: {} s", wake(&h));
+        // Anything that happens is drawn at once.
+        h.hover_at(egui::pos2(20.0, 300.0));
+        assert_eq!(reused(&mut h, 3), 0, "the pointer is on the toolbar");
+        h.input_mut().focused = false;
+        reused(&mut h, 10);
+        assert!(wake(&h) > 1.0, "still marching behind another window: {} s", wake(&h));
+        h.input_mut().focused = true;
+        h.step();
+        assert!(wake(&h) <= crate::canvas::ANTS_STEP);
+    }
 }

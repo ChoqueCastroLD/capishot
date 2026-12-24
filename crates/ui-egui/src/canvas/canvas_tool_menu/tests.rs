@@ -394,6 +394,8 @@ fn selection_menus_follow_photoshop_order() {
             Some("Deselect"),
             Some("Select Inverse"),
             Some("Feather…"),
+            Some("Expand…"),
+            Some("Contract…"),
             Some("Select and Mask…"),
             None,
             Some("Save Selection…"),

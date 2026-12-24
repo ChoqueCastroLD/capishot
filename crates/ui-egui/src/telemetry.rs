@@ -1051,6 +1051,9 @@ pub fn error_kind(message: &str) -> &'static str {
         }
     } else if has(&["gpu couldn't run", "webgpu", "wgpu"]) {
         "ai.gpu"
+    } else if has(&["the file is empty"]) {
+        // A page left with nothing in it (a save cut short, a sync that never came).
+        "empty_file"
     } else if has(&["still running"]) {
         // Refused while a job has the document: its message offers to cancel, nothing was.
         "busy"
@@ -1382,6 +1385,30 @@ pub fn with<R>(f: impl FnOnce(&mut Recorder) -> R) -> Option<R> {
     recorder()?.as_mut().map(f)
 }
 
+/// Events from before the session started, which the shell sends with its start ([`take_early`]).
+static EARLY: Mutex<Vec<Value>> = Mutex::new(Vec::new());
+
+pub fn take_early() -> Vec<Value> {
+    std::mem::take(&mut *EARLY.lock().unwrap_or_else(std::sync::PoisonError::into_inner))
+}
+
+/// How installing the last update went (`update`), read as the app starts.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn update_result(o: &crate::win_update::Outcome) {
+    let Some(to) = sanitize_token(&o.version, 32) else { return };
+    let result = match o.code {
+        Some(3010) => "reboot",
+        Some(1602 | 1223) => "cancelled",
+        _ if o.ok => "ok",
+        _ => "failed",
+    };
+    let mut e = json!({"e": "update", "to": to, "result": result});
+    if let Some(code) = o.code {
+        e["code"] = json!(code);
+    }
+    EARLY.lock().unwrap_or_else(std::sync::PoisonError::into_inner).push(e);
+}
+
 /// This installation's support code: the start of its telemetry install id, grouped
 /// (`a1b2-c3d4-e5f6`), which finds every session it sent. `None` while usage statistics are off.
 pub fn support_code() -> Option<String> {
@@ -1667,7 +1694,7 @@ pub fn ai_device_class(device: &str, cpu: bool) -> &'static str {
         "webgpu"
     } else if d.contains("webgl") {
         "webgl"
-    } else if d.contains("wgpu") {
+    } else if d.contains("wgpu") || ["vulkan", "metal", "dx12", "gl:"].iter().any(|api| d.starts_with(api)) {
         "wgpu"
     } else if d.contains("gpu") {
         "gpu"
@@ -1692,7 +1719,9 @@ fn first_run(command: &str) -> bool {
 /// An AI job ended: `reply` its result (`None`: it failed), `doc_mp` the document's size for
 /// replies that don't state their region. Cancelled jobs aren't reported.
 pub fn record_ai_job(command: &str, reply: Option<&Value>, doc_mp: Option<f64>, ms: f64) {
-    if !is_active() || !is_ai_job(command) {
+    // (The Remove tool runs a model only where its answer names one.)
+    let removed = command == "paint.remove" && reply.is_some_and(|r| r.get("model").is_some());
+    if !is_active() || !(is_ai_job(command) || removed) {
         return;
     }
     // Nothing to fill: the model never ran.

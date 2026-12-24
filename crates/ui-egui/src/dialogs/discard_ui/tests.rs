@@ -476,7 +476,7 @@ fn saving_from_the_prompt_waits_for_the_question_whether_to_replace() {
         w.borrow_mut().push(p.to_string());
         Ok(())
     }));
-    app.services.file_stamp = Some(Box::new(|p: &str| (p == "/pics/kept.psd").then_some(crate::FileStamp { len: 1, modified: None })));
+    app.services.file_stamp = Some(std::sync::Arc::new(|p: &str| (p == "/pics/kept.psd").then_some(crate::FileStamp { len: 1, modified: None })));
     app.services.file_dialog = Some(Box::new(move |_, _, reply| *held.borrow_mut() = Some(reply)));
     let mut h = prompt_for(app, "file.close", egui::os::OperatingSystem::Windows);
     let save = |h: &mut Prompted| {

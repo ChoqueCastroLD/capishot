@@ -186,7 +186,7 @@ pub(crate) fn on_event(app: &mut PhotocraftApp, ctx: &egui::Context, e: &JobEven
             if !app.ui.notices.iter().any(|n| n.tag.as_deref() == Some(JOB)) {
                 let id = crate::notices::post(app, "Couldn't load a part of Capishot (network). Try again", Vec::new(), true, None);
                 if let Some(n) = app.ui.notices.iter_mut().find(|n| n.id == id) {
-                    n.actions.push(crate::notices::NoticeAction { label: "Retry".into(), command: RETRY.into() });
+                    n.actions.push(crate::notices::NoticeAction { label: "Retry".into(), command: RETRY.into(), ..Default::default() });
                     n.tag = Some(JOB.into());
                 }
             }

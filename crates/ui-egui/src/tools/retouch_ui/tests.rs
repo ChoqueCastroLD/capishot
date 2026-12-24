@@ -224,7 +224,11 @@ fn sample_all_layers_reaches_the_command() {
             *app.ui.tool_options.sample_all.slot(tool).unwrap() = all;
             drag(&mut app, tool);
             let a = active(&app).surface().unwrap().rgba(30, 30)[3];
-            assert_eq!(a > 0.0, all, "{tool:?} sampleAllLayers={all}: alpha {a}");
+            // (The Remove tool on a blank layer fills from what is seen either way.)
+            assert_eq!(a > 0.0, all || tool == Tool::Remove, "{tool:?} sampleAllLayers={all}: alpha {a}");
+            if tool == Tool::Remove {
+                assert_eq!(app.session.journal.last().unwrap().1["sampleAllLayers"], json!(all));
+            }
         }
     }
 }

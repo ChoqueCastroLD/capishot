@@ -659,8 +659,8 @@
 	Legacy Macintosh RGB	Legacy-Macintosh-RGB
 	Internet Standard RGB	Internet-Standard-RGB
 	Monitor RGB	Monitor-RGB
-	Color Blindness — Protanopia-type	Farbenblindheit — Protanopie-Typ
-	Color Blindness — Deuteranopia-type	Farbenblindheit — Deuteranopie-Typ
+	Color Blindness (protanopia)	Farbenblindheit (Protanopie-Typ)
+	Color Blindness (deuteranopia)	Farbenblindheit (Deuteranopie-Typ)
 	Zoom In	Vergrößern
 	Zoom Out	Verkleinern
 	Fit on Screen	Auf den Bildschirm einpassen
@@ -1386,7 +1386,7 @@
 	Photo Filter	Foto-Filter
 	Capishot	Capishot
 	Capishot Manages Colors	Capishot verwaltet die Farben
-	Capishot — an open-source, native image editor written in Rust.	Capishot — ein nativer Open-Source-Bildeditor, geschrieben in Rust.
+	Capishot, an open-source, native image editor written in Rust.	Capishot, ein nativer Open-Source-Bildeditor, geschrieben in Rust.
 	Pin Depth:	Pin-Tiefe:
 	Pixel Length:	Pixel-Länge:
 	Pixels/Centimeter	Pixel/Zentimeter
@@ -2588,7 +2588,7 @@ fontWeight	Italic	Kursiv
 	Color to Alpha…	Farbe zu Alpha…
 	Transparency Threshold	Transparenz-Schwellenwert
 	Opacity Threshold	Deckkraft-Schwellenwert
-	Capishot — Screen Color Picker	Capishot — Bildschirmfarbenauswahl
+	Capishot · Screen Color Picker	Capishot · Bildschirmfarbenauswahl
 
 	Rasterize svg groups deeper than	SVG-Gruppen ab dieser Tiefe rastern
 	0 turns this threshold off; SVG groups nested deeper than 100 levels are always rasterized.	0 schaltet diese Schwelle aus; SVG-Gruppen, die tiefer als 100 Ebenen verschachtelt sind, werden immer gerastert.
@@ -2677,10 +2677,10 @@ fontWeight	Italic	Kursiv
 	This browser build keeps undo history in memory. Scratch disk settings apply to the desktop app.	Diese Browserversion hält den Rückgängig-Verlauf im Arbeitsspeicher. Arbeitsvolume-Einstellungen gelten für die Desktop-App.
 	Memory budget (MiB)	Speicherbudget (MiB)
 	Undo disk budget (MiB)	Festplattenbudget für Rückgängig (MiB)
-	No subject found — try Object Selection or the Lasso	Kein Motiv gefunden — versuchen Sie das Objektauswahlwerkzeug oder das Lasso
+	No subject found. Try Object Selection or the Lasso	Kein Motiv gefunden. Versuchen Sie das Objektauswahlwerkzeug oder das Lasso
 	Quick Selection found nothing there	Die Schnellauswahl hat dort nichts gefunden
-	Object Selection found nothing there — try a tighter rectangle	Die Objektauswahl hat dort nichts gefunden — versuchen Sie ein engeres Rechteck
-	No subject found — try a rectangle around the object	Kein Motiv gefunden — versuchen Sie ein Rechteck um das Objekt
+	Object Selection found nothing there. Try a tighter rectangle	Die Objektauswahl hat dort nichts gefunden. Versuchen Sie ein engeres Rechteck
+	No subject found. Try a rectangle around the object	Kein Motiv gefunden. Versuchen Sie ein Rechteck um das Objekt
 	Next Document	Nächstes Dokument
 	Previous Document	Vorheriges Dokument
 	Appearance Settings…	Erscheinungsbild-Einstellungen…
@@ -3497,8 +3497,8 @@ curves	Smooth	Glätten
 	Map Path	Pfad zuordnen
 	Fuzziness	Toleranz
 	Object Finder	Objektsucher
-	No object found there — drag a rectangle around it	Dort wurde kein Objekt gefunden — ziehen Sie ein Rechteck darum
-	The active layer has no pixels here — turn on Sample All Layers or select a layer with pixels	Die aktive Ebene hat hier keine Pixel — aktivieren Sie „Alle Ebenen einbeziehen“ oder wählen Sie eine Ebene mit Pixeln
+	No object found there. Drag a rectangle around it	Dort wurde kein Objekt gefunden. Ziehen Sie ein Rechteck darum
+	The active layer has no pixels here. Turn on Sample All Layers or select a layer with pixels	Die aktive Ebene hat hier keine Pixel. Aktivieren Sie „Alle Ebenen einbeziehen“ oder wählen Sie eine Ebene mit Pixeln
 	Remove after each stroke	Nach jedem Strich entfernen
 	Apply the removal ({key})	Entfernen anwenden ({key})
 	Strokes to remove: {n} (Enter applies, Esc cancels)	Striche zum Entfernen: {n} (Eingabe wendet an, Esc bricht ab)
@@ -4026,7 +4026,6 @@ curves	Smooth	Glätten
 	My Themes	Meine Designs
 	This layer is empty here: choose the layer with the page	Diese Ebene ist hier leer: Wähle die Ebene mit der Seite
 	This stroke is outside the page	Dieser Strich liegt außerhalb der Seite
-	This stroke covers nothing that can change: check the selection	Dieser Strich deckt nichts ab, was sich ändern lässt: Prüfe die Auswahl
 	Nothing is left around this stroke to fill it from	Um diesen Strich herum ist nichts übrig, womit er gefüllt werden könnte
 	Text Selection Tool	Textauswahl-Werkzeug
 	Text Selection	Textauswahl

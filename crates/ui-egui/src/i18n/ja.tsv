@@ -654,8 +654,8 @@
 	Legacy Macintosh RGB	旧 Macintosh RGB
 	Internet Standard RGB	インターネット標準 RGB
 	Monitor RGB	モニター RGB
-	Color Blindness — Protanopia-type	色覚特性 — 1 型(P 型)
-	Color Blindness — Deuteranopia-type	色覚特性 — 2 型(D 型)
+	Color Blindness (protanopia)	色覚特性 (1 型(P 型))
+	Color Blindness (deuteranopia)	色覚特性 (2 型(D 型))
 	Zoom In	拡大
 	Zoom Out	縮小
 	Fit on Screen	画面サイズに合わせる
@@ -1390,7 +1390,7 @@
 	Photo Filter	写真フィルター
 	Capishot	Capishot
 	Capishot Manages Colors	Capishot でカラーを管理
-	Capishot — an open-source, native image editor written in Rust.	Capishot — Rust で書かれた、オープンソースのネイティブ画像エディター。
+	Capishot, an open-source, native image editor written in Rust.	Capishot, Rust で書かれた、オープンソースのネイティブ画像エディター。
 	Pin Depth:	ピンの深さ:
 	Pixel Length:	ピクセル長:
 	Pixels/Centimeter	ピクセル/センチメートル
@@ -3564,7 +3564,7 @@ fontWeight	Italic	斜体
 	Color to Alpha…	カラーを透明に…
 	Transparency Threshold	透明のしきい値
 	Opacity Threshold	不透明度のしきい値
-	Capishot — Screen Color Picker	Capishot — スクリーンカラーピッカー
+	Capishot · Screen Color Picker	Capishot · スクリーンカラーピッカー
 
 	Rasterize svg groups deeper than	この深さを超える SVG グループをラスタライズ
 	0 turns this threshold off; SVG groups nested deeper than 100 levels are always rasterized.	0 でこのしきい値は無効になります。100 階層を超えて入れ子になった SVG グループは常にラスタライズされます。
@@ -3650,10 +3650,10 @@ fontWeight	Italic	斜体
 	The memory budget is shared by document pixels, embedded data and undo history. It grows as needed; other app memory is additional.	メモリ上限はドキュメントの画素、埋め込みデータ、取り消し履歴で共有します。必要に応じて増加し、アプリのその他のメモリは別途使用されます。
 	Undo disk space grows only when needed, up to this limit. Zero disables disk caching. Scratch paths apply to the next cache session.	取り消し用ディスク容量は必要なときだけ、この上限まで増加します。0 にするとディスクキャッシュを無効にします。保存先は次のキャッシュセッションから適用されます。
 	This browser build keeps undo history in memory. Scratch disk settings apply to the desktop app.	ブラウザー版では取り消し履歴をメモリに保持します。スクラッチディスク設定はデスクトップ版に適用されます。
-	No subject found — try Object Selection or the Lasso	被写体が見つかりません — オブジェクト選択ツールまたはなげなわツールを試してください
+	No subject found. Try Object Selection or the Lasso	被写体が見つかりません。オブジェクト選択ツールまたはなげなわツールを試してください
 	Quick Selection found nothing there	クイック選択ではそこに何も見つかりませんでした
-	Object Selection found nothing there — try a tighter rectangle	オブジェクト選択ではそこに何も見つかりませんでした — より狭い長方形で試してください
-	No subject found — try a rectangle around the object	被写体が見つかりません — オブジェクトを囲む長方形を試してください
+	Object Selection found nothing there. Try a tighter rectangle	オブジェクト選択ではそこに何も見つかりませんでした。より狭い長方形で試してください
+	No subject found. Try a rectangle around the object	被写体が見つかりません。オブジェクトを囲む長方形を試してください
 	Next Document	次のドキュメント
 	Previous Document	前のドキュメント
 	Appearance Settings…	外観設定…
@@ -4094,8 +4094,8 @@ curves	Smooth	スムーズ
 	Medium Blue	ミディアムブルー
 	Light Gray	ライトグレー
 	Object Finder	オブジェクトファインダー
-	No object found there — drag a rectangle around it	そこにオブジェクトが見つかりません — 周囲に矩形をドラッグしてください
-	The active layer has no pixels here — turn on Sample All Layers or select a layer with pixels	アクティブなレイヤーのここにはピクセルがありません — 「すべてのレイヤーをサンプル」をオンにするか、ピクセルのあるレイヤーを選択してください
+	No object found there. Drag a rectangle around it	そこにオブジェクトが見つかりません。周囲に矩形をドラッグしてください
+	The active layer has no pixels here. Turn on Sample All Layers or select a layer with pixels	アクティブなレイヤーのここにはピクセルがありません。「すべてのレイヤーをサンプル」をオンにするか、ピクセルのあるレイヤーを選択してください
 	Remove after each stroke	ストロークごとに削除
 	Apply the removal ({key})	削除を適用 ({key})
 	Strokes to remove: {n} (Enter applies, Esc cancels)	削除するストローク: {n}（Enter で適用、Esc で取り消し）
@@ -4674,7 +4674,6 @@ curves	Smooth	スムーズ
 	My Themes	マイテーマ
 	This layer is empty here: choose the layer with the page	このレイヤーのこの部分は空です。ページのあるレイヤーを選択してください
 	This stroke is outside the page	このストロークはページの外にあります
-	This stroke covers nothing that can change: check the selection	このストロークには変更できる部分がありません。選択範囲を確認してください
 	Nothing is left around this stroke to fill it from	このストロークの周囲に塗りつぶしの元になる部分がありません
 	Text Selection Tool	テキスト選択ツール
 	Text Selection	テキスト選択

@@ -125,6 +125,15 @@ pub fn title_bar(app: &mut PhotocraftApp, ui: &mut egui::Ui) {
                         }
                         button.context_menu(|ui| crate::prefs_ui::appearance_context_menu(app, ui));
                     }
+                    if let Some((label, command)) = crate::update_notice::button(app)
+                        && room >= WORKSPACE_MIN + 2.0 * ICON_SLOT + UPDATE_MIN
+                        && widgets::compact_primary_button(ui, label, 22.0).clicked()
+                    {
+                        let ctx = ui.ctx().clone();
+                        if let Err(e) = crate::menus::invoke(app, &ctx, command, serde_json::json!({})) {
+                            crate::notices::error(app, e);
+                        }
+                    }
                     if rtl { ui.min_rect().right() } else { ui.min_rect().left() }
                 };
                 free = if rtl { (controls_end, menus_end) } else { (menus_end, controls_end) };
@@ -198,6 +207,9 @@ const TITLE_GAP: f32 = 16.0;
 const WORKSPACE_MIN: f32 = 90.0;
 
 const ICON_SLOT: f32 = 34.0;
+
+/// The bar's room beside the switcher and its icons from which the update button shows.
+const UPDATE_MIN: f32 = 150.0;
 
 /// Left edge for a title `width` wide: centred on `center` when it fits in the free gap from
 /// `left` to `right` (the menus' and the controls' facing edges, whichever side each is on),

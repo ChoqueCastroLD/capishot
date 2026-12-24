@@ -148,11 +148,13 @@ fn remove_with_ai_shows_its_stages_and_cancel_stops_it() {
     assert!(!busy(h.state()));
 }
 
-/// Strokes on a blank layer over the page: the model never runs, and the status says why.
+/// Strokes on a blank layer with nothing in sight under it: the model never runs, and the status
+/// says why.
 #[test]
 fn remove_with_ai_on_an_empty_layer_says_so() {
     let held = Arc::new(Held::default());
     let mut h = phone(held.clone());
+    h.state_mut().run("layer.setProps", json!({"visible": false})).unwrap();
     h.state_mut().run("layer.new.layer", json!({})).unwrap();
     h.run_steps(2);
     crate::remove_ai_ui::request(h.state_mut(), json!({"strokes": [[[100, 100, 1], [180, 120, 1]]], "size": 20}));
@@ -167,6 +169,18 @@ fn remove_with_ai_on_an_empty_layer_says_so() {
     assert!(h.state().session.jobs().is_empty(), "it ended");
     assert!(held.pending.lock().unwrap().is_none(), "the model never ran");
     assert_eq!(h.state().ui.status, "Esta capa está vacía aquí: elige la capa que tiene la página");
+}
+
+/// A blank layer made to clean on, over the page: the model gets the page seen through it.
+#[test]
+fn remove_with_ai_on_a_blank_layer_over_the_page_runs() {
+    let held = Arc::new(Held::default());
+    let mut h = phone(held.clone());
+    h.state_mut().run("layer.new.layer", json!({})).unwrap();
+    h.run_steps(2);
+    crate::remove_ai_ui::request(h.state_mut(), json!({"strokes": [[[100, 100, 1], [180, 120, 1]]], "size": 20}));
+    h.run_steps(3);
+    held.arrived();
 }
 
 /// A stroke ended while a run is going waits and runs when it ends, on the layer it was drawn on.

@@ -1934,8 +1934,8 @@
 	Character Styles Panel	Панель «Стили символов»
 	Clear Canvas Guides	Удалить направляющие холста
 	Clear Selected Artboard Guides	Удалить направляющие выбранной области
-	Color Blindness — Deuteranopia-type	Цветовая слепота — дейтеранопия
-	Color Blindness — Protanopia-type	Цветовая слепота — протанопия
+	Color Blindness (deuteranopia)	Цветовая слепота (дейтеранопия)
+	Color Blindness (protanopia)	Цветовая слепота (протанопия)
 	Color Table…	Цветовая таблица…
 	Combine Shapes	Комбинировать фигуры
 	Contract…	Сжать…
@@ -2229,7 +2229,7 @@
 	Paint Overlay	Перекрытие краской
 	Pattern Size	Размер паттерна
 	Capishot	Capishot
-	Capishot — an open-source, native image editor written in Rust.	Capishot — открытый нативный графический редактор на Rust.
+	Capishot, an open-source, native image editor written in Rust.	Capishot, открытый нативный графический редактор на Rust.
 	Position and Size	Положение и размер
 	Preserve Details	Сохранять детали
 	Preserve Luminosity	Сохранять светлоту
@@ -2816,7 +2816,7 @@ fontWeight	Italic	Курсив
 	Color to Alpha…	Цвет в альфа-канал…
 	Transparency Threshold	Порог прозрачности
 	Opacity Threshold	Порог непрозрачности
-	Capishot — Screen Color Picker	Capishot — Пипетка цвета экрана
+	Capishot · Screen Color Picker	Capishot · Пипетка цвета экрана
 
 	Rasterize svg groups deeper than	Растеризовать группы SVG глубже этого уровня
 	0 turns this threshold off; SVG groups nested deeper than 100 levels are always rasterized.	0 отключает этот порог; группы SVG с вложенностью более 100 уровней всегда растрируются.
@@ -2906,10 +2906,10 @@ fontWeight	Italic	Курсив
 	The memory budget is shared by document pixels, embedded data and undo history. It grows as needed; other app memory is additional.	Лимит памяти общий для пикселей документа, встроенных данных и истории отмены. Память выделяется по мере необходимости; остальные нужды приложения требуют дополнительной памяти.
 	Undo disk space grows only when needed, up to this limit. Zero disables disk caching. Scratch paths apply to the next cache session.	Место на диске для отмены используется только по мере необходимости, до этого лимита. Ноль отключает дисковый кэш. Пути рабочих дисков применяются со следующего сеанса кэша.
 	This browser build keeps undo history in memory. Scratch disk settings apply to the desktop app.	Версия для браузера хранит историю отмены в памяти. Настройки рабочих дисков применяются к настольному приложению.
-	No subject found — try Object Selection or the Lasso	Объект не найден — попробуйте «Выделение объектов» или «Лассо»
+	No subject found. Try Object Selection or the Lasso	Объект не найден. Попробуйте «Выделение объектов» или «Лассо»
 	Quick Selection found nothing there	Быстрое выделение ничего здесь не нашло
-	Object Selection found nothing there — try a tighter rectangle	Выделение объектов ничего здесь не нашло — попробуйте более узкий прямоугольник
-	No subject found — try a rectangle around the object	Объект не найден — попробуйте прямоугольник вокруг объекта
+	Object Selection found nothing there. Try a tighter rectangle	Выделение объектов ничего здесь не нашло. Попробуйте более узкий прямоугольник
+	No subject found. Try a rectangle around the object	Объект не найден. Попробуйте прямоугольник вокруг объекта
 
 # Layers-panel trash confirmation
 	Delete layer ‘{name}’?	Удалить слой «{name}»?
@@ -3434,8 +3434,8 @@ curves	Smooth	Сгладить
 	Medium Blue	Средне-синий
 	Light Gray	Светло-серый
 	Object Finder	Поиск объектов
-	No object found there — drag a rectangle around it	Объект не найден — обведите его прямоугольником
-	The active layer has no pixels here — turn on Sample All Layers or select a layer with pixels	В активном слое здесь нет пикселей — включите «По всем слоям» или выберите слой с пикселями
+	No object found there. Drag a rectangle around it	Объект не найден. Обведите его прямоугольником
+	The active layer has no pixels here. Turn on Sample All Layers or select a layer with pixels	В активном слое здесь нет пикселей. Включите «По всем слоям» или выберите слой с пикселями
 	Remove after each stroke	Удалять после каждого штриха
 	Apply the removal ({key})	Применить удаление ({key})
 	Strokes to remove: {n} (Enter applies, Esc cancels)	Штрихов к удалению: {n} (Enter применяет, Esc отменяет)
@@ -5187,7 +5187,6 @@ shape	Appearance	Оформление
 	My Themes	Мои темы
 	This layer is empty here: choose the layer with the page	Этот слой здесь пуст: выберите слой со страницей
 	This stroke is outside the page	Этот штрих находится за пределами страницы
-	This stroke covers nothing that can change: check the selection	Этот штрих не закрывает ничего, что можно изменить: проверьте выделение
 	Nothing is left around this stroke to fill it from	Вокруг этого штриха не осталось ничего, чем его можно заполнить
 	Text Selection Tool	Инструмент «Выделение текста»
 	Text Selection	Выделение текста

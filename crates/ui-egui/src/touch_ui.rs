@@ -458,11 +458,13 @@ fn type_layer_bar(app: &mut PhotocraftApp, ctx: &egui::Context) {
 
 /// The selection's action bar: what a phone does next with a selection, one tap away. Each
 /// button has its name (short) under the icon; the full name is its accessible label.
-const SELECTION_ACTIONS: [(&str, &str, &str, &str); 8] = [
+const SELECTION_ACTIONS: [(&str, &str, &str, &str); 10] = [
     ("select.deselect", "Deselect", "Deselect", "x"),
     ("select.inverse", "Invert", "Invert", "contrast"),
     ("edit.fill", "Fill", "Fill", "paint-bucket"),
     ("edit.inpaintAi", "Clean Selected Area with AI", "AI clean", "sparkles"),
+    ("select.modify.expand", "Expand", "Expand", "maximize-2"),
+    ("select.modify.contract", "Contract", "Contract", "minimize-2"),
     ("edit.copy", "Copy", "Copy", "copy"),
     ("edit.cut", "Cut", "Cut", "scissors"),
     ("edit.freeTransform", "Transform", "Transform", "scaling"),

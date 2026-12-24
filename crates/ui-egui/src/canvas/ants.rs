@@ -164,10 +164,21 @@ pub(crate) fn polyline(points: &[Pos2], closed: bool) -> impl Iterator<Item = (P
     points.windows(2).filter_map(|w| Some((*w.first()?, *w.get(1)?))).chain(back)
 }
 
+/// Seconds between two steps of the ants.
+pub(crate) const STEP: f64 = 0.1;
+
+/// Keeps the ants marching: the frame of their next step. Not in a window behind others, where ten
+/// frames a second for a selection nobody was looking at kept a slow computer busy for hours.
+pub(crate) fn march(ctx: &egui::Context) {
+    if ctx.input(|i| i.focused) {
+        ctx.request_repaint_after(std::time::Duration::from_secs_f64(STEP));
+    }
+}
+
 /// Draw animated ants along the polyline `points` (screen points), and keep them marching.
 pub(crate) fn draw_polyline(painter: &egui::Painter, points: &[Pos2], closed: bool) {
     let time = painter.ctx().input(|i| i.time);
-    painter.ctx().request_repaint_after(std::time::Duration::from_millis(100));
+    march(painter.ctx());
     draw(painter, polyline(points, closed), time, false);
 }
 

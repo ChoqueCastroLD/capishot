@@ -123,7 +123,7 @@ pub(crate) fn run_ended(app: &mut PhotocraftApp, doc: Option<DocId>, finished: b
 fn run(app: &mut PhotocraftApp, mut params: Value) {
     if let Some(doc) = running_here(app) {
         if params.get("strokes").is_some()
-            && let Some(layer) = app.session.active().and_then(|st| st.active_layer)
+            && let Some(layer) = photocraft_engine::clean_target::target(&app.session, &params)
         {
             params["layer"] = json!(layer.0);
         }
@@ -132,15 +132,8 @@ fn run(app: &mut PhotocraftApp, mut params: Value) {
     }
     app.ui.status.clear();
     if let Err(e) = app.run(photocraft_engine::remove_ai_cmds::ID, params) {
-        let why = crate::tools::retouch_ui::remove_refusal(e);
-        app.ui.status = why.clone();
+        app.ui.status = e;
         app.ui.status_error = true;
-        // A notice too: people paint again and again when it's only in the status line.
-        app.ui.notices.retain(|n| n.tag.as_deref() != Some("removeAiRefused"));
-        let id = crate::notices::post(app, why, Vec::new(), true, None);
-        if let Some(n) = app.ui.notices.iter_mut().find(|n| n.id == id) {
-            n.tag = Some("removeAiRefused".into());
-        }
     }
 }
 

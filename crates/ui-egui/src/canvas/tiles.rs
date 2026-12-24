@@ -71,8 +71,16 @@ pub struct TileDrawn {
     pub xform: Option<ViewXform>,
     /// Its document's size in pixels.
     pub size: [u32; 2],
+    /// The page is drawn wherever the tile shows it ([`whole_on_screen`]).
+    pub complete: bool,
     /// Why it wasn't drawn: no such document or view, a rect without an area, too many tiles.
     pub error: Option<String>,
+}
+
+/// Whether the canvas has drawn all that its views show of document `id`: false while a page fills
+/// in from blank over some frames (just opened, or its size changed), see-through where it hasn't.
+pub fn whole_on_screen(app: &PhotocraftApp, id: DocId) -> bool {
+    !app.gpu.as_ref().is_some_and(|gpu| gpu.filling(id.0))
 }
 
 /// Which tile a canvas view is drawing.
@@ -471,7 +479,8 @@ pub(crate) fn embedded_tiles(app: &mut PhotocraftApp, ui: &mut egui::Ui, tiles: 
         let xform = tile_xform(app, &final_view, tile.rect, ppp);
         let size = app.session.documents().get(idx).map_or([0, 0], |st| [st.doc.size.width, st.doc.size.height]);
         if let Some(o) = out.get_mut(i) {
-            *o = TileDrawn { drawn: true, live: p.live, xform: Some(xform), size, error: None };
+            let complete = ids.get(idx).is_some_and(|d| whole_on_screen(app, *d));
+            *o = TileDrawn { drawn: true, live: p.live, xform: Some(xform), size, complete, error: None };
         }
     }
     app.tile_views.on_screen = (plans.iter().filter_map(|p| p.idx).filter_map(|d| ids.get(d).copied()).collect(), app.frame);

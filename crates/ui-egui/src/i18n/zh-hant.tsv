@@ -665,8 +665,8 @@
 	Legacy Macintosh RGB	舊版 Macintosh RGB
 	Internet Standard RGB	網際網路標準 RGB
 	Monitor RGB	顯示器 RGB
-	Color Blindness — Protanopia-type	色盲 — 紅色盲型
-	Color Blindness — Deuteranopia-type	色盲 — 綠色盲型
+	Color Blindness (protanopia)	色盲 (紅色盲型)
+	Color Blindness (deuteranopia)	色盲 (綠色盲型)
 	Zoom In	放大顯示
 	Zoom Out	縮小顯示
 	Fit on Screen	顯示全頁
@@ -1404,7 +1404,7 @@
 	Photo Filter	相片濾鏡
 	Capishot	Capishot
 	Capishot Manages Colors	Capishot 管理色彩
-	Capishot — an open-source, native image editor written in Rust.	Capishot — 以 Rust 撰寫的開放原始碼原生影像編輯器。
+	Capishot, an open-source, native image editor written in Rust.	Capishot, 以 Rust 撰寫的開放原始碼原生影像編輯器。
 	Pin Depth:	圖釘深度：
 	Pixel Length:	像素長度：
 	Pixels/Centimeter	像素/公分
@@ -2535,7 +2535,7 @@ fontWeight	Italic	斜體
 	Color to Alpha…	顏色轉為 Alpha…
 	Transparency Threshold	透明度臨界值
 	Opacity Threshold	不透明度臨界值
-	Capishot — Screen Color Picker	Capishot — 螢幕取色器
+	Capishot · Screen Color Picker	Capishot · 螢幕取色器
 
 	Rasterize svg groups deeper than	點陣化超過此深度的 SVG 群組
 	0 turns this threshold off; SVG groups nested deeper than 100 levels are always rasterized.	設為 0 可關閉此臨界值；巢狀超過 100 層的 SVG 群組一律會點陣化。
@@ -2624,10 +2624,10 @@ fontWeight	Italic	斜體
 	The memory budget is shared by document pixels, embedded data and undo history. It grows as needed; other app memory is additional.	文件像素、嵌入資料與復原歷程共用記憶體上限。記憶體依需求增加；應用程式的其他記憶體另行使用。
 	Undo disk space grows only when needed, up to this limit. Zero disables disk caching. Scratch paths apply to the next cache session.	復原磁碟空間僅在需要時增加，不超過此上限。設為零可停用磁碟快取。暫存路徑將在下一個快取工作階段生效。
 	This browser build keeps undo history in memory. Scratch disk settings apply to the desktop app.	瀏覽器版將復原歷程保存在記憶體中。暫存磁碟設定適用於桌面應用程式。
-	No subject found — try Object Selection or the Lasso	找不到主體 — 請嘗試物件選取工具或套索工具
+	No subject found. Try Object Selection or the Lasso	找不到主體。請嘗試物件選取工具或套索工具
 	Quick Selection found nothing there	快速選取在該處找不到任何內容
-	Object Selection found nothing there — try a tighter rectangle	物件選取在該處找不到任何內容 — 請嘗試更緊密的矩形
-	No subject found — try a rectangle around the object	找不到主體 — 請嘗試在物件周圍繪製矩形
+	Object Selection found nothing there. Try a tighter rectangle	物件選取在該處找不到任何內容。請嘗試更緊密的矩形
+	No subject found. Try a rectangle around the object	找不到主體。請嘗試在物件周圍繪製矩形
 
 # Background file-open stages (engine messages translated by the shell).
 	Reading	正在讀取
@@ -3101,8 +3101,8 @@ curves	Smooth	平滑
 	Light Gray	淺灰色
 	Stop	停止
 	Object Finder	物件尋找器
-	No object found there — drag a rectangle around it	那裡找不到物件 — 請在其周圍拖曳矩形
-	The active layer has no pixels here — turn on Sample All Layers or select a layer with pixels	作用中圖層在此處沒有像素 — 請開啟「取樣全部圖層」或選取有像素的圖層
+	No object found there. Drag a rectangle around it	那裡找不到物件。請在其周圍拖曳矩形
+	The active layer has no pixels here. Turn on Sample All Layers or select a layer with pixels	作用中圖層在此處沒有像素。請開啟「取樣全部圖層」或選取有像素的圖層
 	Remove after each stroke	每次描邊後移除
 	Apply the removal ({key})	套用移除 ({key})
 	Strokes to remove: {n} (Enter applies, Esc cancels)	待移除的描邊：{n}（Enter 套用，Esc 取消）
@@ -3649,7 +3649,6 @@ curves	Smooth	平滑
 	My Themes	我的主題
 	This layer is empty here: choose the layer with the page	此圖層在該處是空的,請選取包含頁面的圖層
 	This stroke is outside the page	此筆畫在頁面之外
-	This stroke covers nothing that can change: check the selection	此筆畫未涵蓋任何可變更的內容,請檢查選取範圍
 	Nothing is left around this stroke to fill it from	此筆畫周圍沒有可用於填補的內容
 	Text Selection Tool	文字選取工具
 	Text Selection	文字選取

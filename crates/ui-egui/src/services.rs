@@ -251,7 +251,8 @@ pub struct FileStamp {
 pub type FileSavedFn = Box<dyn FnMut(&str, (u32, u32), usize, Result<(), &String>, f64)>;
 
 /// The [`FileStamp`] of the file at a path, `None` when it can't be read.
-pub type FileStampFn = Box<dyn Fn(&str) -> Option<FileStamp>>;
+/// Background saves call it on their worker.
+pub type FileStampFn = std::sync::Arc<dyn Fn(&str) -> Option<FileStamp> + Send + Sync>;
 
 /// Whether two paths name one entry in one folder on disk; false when either can't be read.
 pub type SameFileFn = Box<dyn Fn(&str, &str) -> bool>;
@@ -388,6 +389,12 @@ pub type RightButtonDownFn = Box<dyn Fn() -> bool + Send + Sync>;
 /// Whether `write` writes the file at a path ([`Services::writes_in_place`]).
 pub type WritesInPlaceFn = Box<dyn Fn(&str) -> bool + Send + Sync>;
 
+/// Where a file handed over by its contents can be written back ([`Services::own_file`]).
+pub type OwnFileFn = Box<dyn Fn(&str, usize) -> Option<String> + Send + Sync>;
+
+/// Told of the path a save starts writing ([`Services::save_starts`]).
+pub type SaveStartsFn = Box<dyn Fn(&str) + Send + Sync>;
+
 /// Platform services injected by the app binary (file dialogs, codecs), keeping this crate free of
 /// I/O dependencies.
 #[derive(Default)]
@@ -424,9 +431,14 @@ pub struct Services {
     /// cancel and which reports nothing back), so a save through it names the document but
     /// leaves its changes unsaved and the leave-page guard armed (#4962).
     pub write_unconfirmed: bool,
-    /// Paths `write` does write (with `write_unconfirmed`): on the web, a file picked with Save
-    /// As that the browser writes in place. A save there leaves the document saved.
+    /// Paths `write` does write (with `write_unconfirmed`): on the web, a file picked to open or
+    /// with Save As that the browser writes in place. A save there leaves the document saved.
     pub writes_in_place: Option<WritesInPlaceFn>,
+    /// The path of a file opened from its contents (its name and size), when it can be written
+    /// back: on the web, one picked or dropped whose handle the browser gave.
+    pub own_file: Option<OwnFileFn>,
+    /// Called on the window's thread as a save starts: the web asks for the permission to write.
+    pub save_starts: Option<SaveStartsFn>,
     /// Encode and write in one step on a worker thread, so a large save doesn't freeze the
     /// window (#2017). With background jobs on, saves use it instead of `export` and `write`.
     pub save_file: Option<SaveFileFn>,

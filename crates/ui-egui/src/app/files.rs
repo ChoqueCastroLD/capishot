@@ -17,6 +17,10 @@ impl PhotocraftApp {
     /// the preferences (`fileHandling.recentFiles`), so it survives a restart; `ui.recent_files`
     /// mirrors it for the menus and the Home screen.
     pub fn push_recent(&mut self, path: &str) {
+        // A file the browser lends for this visit can't be opened again from a list.
+        if self.lent(path) {
+            return;
+        }
         let cap = self.recent_cap();
         let mut r = self.session.prefs().file_handling.recent_files.clone();
         r.retain(|p| p != path);
@@ -159,6 +163,8 @@ impl PhotocraftApp {
             user_fonts_ui::tick(self, None);
             return Ok(Vec::new());
         }
+        let own = if path.is_none() { self.services.own_file.as_ref().and_then(|f| f(name, bytes.len())) } else { None };
+        let path = path.or(own.as_deref());
         let name = &self.open_name(name);
         // Decoded on a worker: a tab with progress appears now, the document when it's ready
         // (warnings are shown then).
@@ -386,6 +392,25 @@ impl PhotocraftApp {
         FormatChoices { jpeg: None, ..choices }.record(&mut step);
         self.session.journal.push(("file.save".into(), step));
         Ok(r)
+    }
+
+    /// File › Save to `doc`'s own layered file at `path`, asking first when another app changed it
+    /// since it was opened or saved (#6596). A background save asks the disk on its worker: a disk
+    /// that sleeps or a network folder takes seconds to answer, and held the window each Ctrl+S
+    /// (18 to 100 s, for a save of 0.1 s).
+    pub(crate) fn save_own_file(&mut self, doc: photocraft_doc::DocId, path: String) -> Result<Value, String> {
+        if !self.background_jobs || self.services.save_file.is_none() {
+            return crate::disk_change_prompt::intercept(self, doc, &path, false, FormatChoices::default())
+                .unwrap_or_else(|| self.save_in_place(path, FormatChoices::default()));
+        }
+        self.expected_stamp = self.disk_stamps.get(&doc).filter(|(own, _)| *own == path).map(|(_, then)| *then);
+        let r = self.save_in_place(path.clone(), FormatChoices::default());
+        self.expected_stamp = None;
+        match r {
+            // (The job ran at once.)
+            Err(e) if e == crate::disk_change_prompt::CHANGED => Ok(crate::disk_change_prompt::open(self, doc, &path, false, FormatChoices::default())),
+            r => r,
+        }
     }
 
     /// File › Save over the document's own flat file, flattened if it has layers (which stay here,
@@ -683,7 +708,8 @@ impl PhotocraftApp {
         if (self.flat_copy_saves.remove(&(doc, path.to_string())) && copy) || automation_copy {
             self.flat_copy_docs.insert(doc);
         }
-        self.ui.status = crate::i18n::fmt(tl!("Saved {name}"), &[("name", path)]);
+        let shown = if self.lent(path) { file_open::display_name(path) } else { path.to_string() };
+        self.ui.status = crate::i18n::fmt(tl!("Saved {name}"), &[("name", &shown)]);
         if hooks {
             crate::save_all::written(self, doc);
         }
@@ -731,7 +757,8 @@ impl PhotocraftApp {
 
     /// Note how `doc`'s own file at `path` looks now that the document read or wrote it.
     pub(crate) fn remember_stamp(&mut self, doc: photocraft_doc::DocId, path: &str) {
-        match self.services.file_stamp.as_ref().and_then(|stamp| stamp(path)) {
+        let read = self.written_stamp.take().filter(|(written, _)| written == path).map(|(_, now)| now);
+        match read.or_else(|| self.services.file_stamp.as_ref().and_then(|stamp| stamp(path))) {
             Some(now) => self.disk_stamps.insert(doc, (path.to_string(), now)),
             None => self.disk_stamps.remove(&doc),
         };
@@ -788,8 +815,28 @@ impl PhotocraftApp {
     }
 
     /// A save is running in the background.
-    pub(crate) fn saving(&self) -> bool {
+    pub fn saving(&self) -> bool {
         !self.jobs.saves.is_empty()
+    }
+
+    /// `path` is a file the browser lets the page write, known by its name alone.
+    fn lent(&self, path: &str) -> bool {
+        self.services.write_unconfirmed && self.services.writes_in_place.as_ref().is_some_and(|f| f(path))
+    }
+
+    /// The write of `path`, reported as saved, failed after all (the browser's go on after the
+    /// save): its documents have unsaved changes again, and no file.
+    pub fn save_undone(&mut self, path: &str) {
+        let ids: Vec<DocId> = self.session.documents().iter().filter(|st| st.path.as_deref() == Some(path)).map(|st| st.doc.id).collect();
+        for id in ids {
+            let _ = self.with_document(id, |app| {
+                if let Some(st) = app.session.active_mut() {
+                    st.path = None;
+                    st.saved_revision = u64::MAX;
+                }
+                Ok(())
+            });
+        }
     }
 
     /// A save to `path` is known to be written (not a download the user may cancel).

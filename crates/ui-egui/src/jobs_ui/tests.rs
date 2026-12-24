@@ -1002,6 +1002,51 @@ fn save_a_copy(h: &mut Harness<'static, PhotocraftApp>, gates: &Gates, path: &st
     h.run_steps(2);
 }
 
+/// Ctrl+S on a file whose disk takes its time to answer (asleep, a network folder) held the window
+/// for as long: 18 to 100 s a save.
+#[test]
+fn saving_asks_the_disk_about_the_file_on_the_worker() {
+    let mut h = app_harness();
+    let (len, asked) = (Arc::new(AtomicUsize::new(1)), Arc::new(std::sync::Mutex::new(Vec::new())));
+    let (now, askers) = (len.clone(), asked.clone());
+    h.state_mut().services.file_stamp = Some(Arc::new(move |_| {
+        askers.lock().unwrap().push(std::thread::current().id());
+        Some(crate::FileStamp { len: now.load(Ordering::Relaxed) as u64, modified: None })
+    }));
+    let gates = Gates::open();
+    h.state_mut().services.save_file = Some(gates.save(None));
+    h.state_mut().save_as(Some("/tmp/photocraft-test/slow.psd".into())).unwrap();
+    step_until(&mut h, |a| !a.saving());
+    let save = |h: &mut Harness<'static, PhotocraftApp>| {
+        h.state_mut().run("layer.new.layer", json!({})).unwrap();
+        let ctx = h.ctx.clone();
+        crate::menus::invoke(h.state_mut(), &ctx, "file.save", json!({})).unwrap();
+        step_until(h, |a| !a.saving());
+    };
+    save(&mut h);
+    assert!(!h.state().session.active().unwrap().is_dirty());
+    assert_eq!(gates.written().len(), 2);
+    let window = std::thread::current().id();
+    assert!(!asked.lock().unwrap().is_empty() && !asked.lock().unwrap().contains(&window), "the window's thread asked the disk");
+
+    // Another app changes the file: the save stops before writing and asks.
+    len.store(2, Ordering::Relaxed);
+    let recorded = h.state().session.journal.len();
+    save(&mut h);
+    assert_eq!(gates.written().len(), 2, "replaced without asking");
+    assert!(h.state().session.active().unwrap().is_dirty());
+    assert!(!noticed(h.state(), crate::disk_change_prompt::CHANGED), "shown as an error");
+    let id = h.state().ui.dialogs.iter().find(|d| crate::disk_change_prompt::owns(&d.fields)).expect("Save asks first").id;
+    crate::dialogs::confirm(h.state_mut(), id).unwrap();
+    step_until(&mut h, |a| !a.saving());
+    assert_eq!(gates.written().len(), 3);
+    assert!(!h.state().session.active().unwrap().is_dirty());
+    let saves = h.state().session.journal[recorded..].iter().filter(|step| step.0 == "file.save").count();
+    assert_eq!(saves, 1, "the save that stopped is recorded too");
+    save(&mut h);
+    assert_eq!(gates.written().len(), 4, "asked again about its own write");
+}
+
 /// The close prompt says only a flat copy exists: not when that copy never got written, and still
 /// when an earlier one did.
 #[test]

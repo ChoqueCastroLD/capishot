@@ -1909,8 +1909,8 @@
 	Character Styles Panel	Панель стилів символів
 	Clear Canvas Guides	Очистити напрямні полотна
 	Clear Selected Artboard Guides	Очистити напрямні вибраної монтажної області
-	Color Blindness — Deuteranopia-type	Порушення сприйняття кольору — дейтеранопія
-	Color Blindness — Protanopia-type	Порушення сприйняття кольору — протанопія
+	Color Blindness (deuteranopia)	Порушення сприйняття кольору (дейтеранопія)
+	Color Blindness (protanopia)	Порушення сприйняття кольору (протанопія)
 	Color Table…	Таблиця кольорів…
 	Combine Shapes	Об'єднати фігури
 	Contract…	Стиснути…
@@ -2211,7 +2211,7 @@
 	Paint Overlay	Малювати накладання
 	Pattern Size	Розмір візерунка
 	Capishot	Capishot
-	Capishot — an open-source, native image editor written in Rust.	Capishot — нативний редактор зображень із відкритим кодом, написаний на Rust.
+	Capishot, an open-source, native image editor written in Rust.	Capishot, нативний редактор зображень із відкритим кодом, написаний на Rust.
 	Position and Size	Положення та розмір
 	Preserve Details	Зберігати деталі
 	Preserve Luminosity	Зберігати світність
@@ -3737,10 +3737,10 @@ cameraRaw	Masking	Маскування
 	This browser build keeps undo history in memory. Scratch disk settings apply to the desktop app.	Ця браузерна версія зберігає історію скасування в пам’яті. Налаштування робочих дисків стосуються настільної програми.
 	Memory budget (MiB)	Ліміт пам’яті (MiB)
 	Undo disk budget (MiB)	Ліміт диска для скасування (MiB)
-	No subject found — try Object Selection or the Lasso	Об'єкт не знайдено — спробуйте «Виділення об'єктів» або «Ласо»
+	No subject found. Try Object Selection or the Lasso	Об'єкт не знайдено. Спробуйте «Виділення об'єктів» або «Ласо»
 	Quick Selection found nothing there	Швидке виділення нічого тут не знайшло
-	Object Selection found nothing there — try a tighter rectangle	Виділення об'єктів нічого тут не знайшло — спробуйте вужчий прямокутник
-	No subject found — try a rectangle around the object	Об'єкт не знайдено — спробуйте прямокутник навколо об'єкта
+	Object Selection found nothing there. Try a tighter rectangle	Виділення об'єктів нічого тут не знайшло. Спробуйте вужчий прямокутник
+	No subject found. Try a rectangle around the object	Об'єкт не знайдено. Спробуйте прямокутник навколо об'єкта
 	Next Document	Наступний документ
 	Previous Document	Попередній документ
 	Appearance Settings…	Налаштування вигляду…
@@ -3799,7 +3799,7 @@ cameraData	Lens	Об'єктив
 	Click: smooth point · Double-click: corner · Drag a point: move · Click first point: close · {key} finish	Клацання: плавна точка · Подвійне клацання: кут · Перетягування точки: перемістити · Клацання першої точки: замкнути · {key}: завершити
 	Search settings…	Пошук налаштувань…
 	No matching settings	Немає відповідних налаштувань
-	Capishot — Screen Color Picker	Capishot — Піпетка кольору екрана
+	Capishot · Screen Color Picker	Capishot · Піпетка кольору екрана
 # Edit › Content-Aware Fill workspace
 	Sampling Brush Tool	Пензель області вибірки
 	Sampling Area Overlay	Накладання області вибірки
@@ -4183,8 +4183,8 @@ curves	Smooth	Згладити
 	Medium Blue	Середньо-синій
 	Light Gray	Світло-сірий
 	Object Finder	Пошук об’єктів
-	No object found there — drag a rectangle around it	Там не знайдено об’єкта — обведіть його прямокутником
-	The active layer has no pixels here — turn on Sample All Layers or select a layer with pixels	В активному шарі тут немає пікселів — увімкніть «Зразок з усіх шарів» або виберіть шар із пікселями
+	No object found there. Drag a rectangle around it	Там не знайдено об’єкта. Обведіть його прямокутником
+	The active layer has no pixels here. Turn on Sample All Layers or select a layer with pixels	В активному шарі тут немає пікселів. Увімкніть «Зразок з усіх шарів» або виберіть шар із пікселями
 	Remove after each stroke	Видаляти після кожного штриха
 	Apply the removal ({key})	Застосувати видалення ({key})
 	Strokes to remove: {n} (Enter applies, Esc cancels)	Штрихів для видалення: {n} (Enter застосовує, Esc скасовує)
@@ -4715,7 +4715,6 @@ curves	Smooth	Згладити
 	My Themes	Мої теми
 	This layer is empty here: choose the layer with the page	Цей шар тут порожній: виберіть шар зі сторінкою
 	This stroke is outside the page	Цей штрих розташований за межами сторінки
-	This stroke covers nothing that can change: check the selection	Цей штрих не покриває нічого, що можна змінити: перевірте виділення
 	Nothing is left around this stroke to fill it from	Навколо цього штриха не залишилося нічого, чим його можна заповнити
 	Text Selection Tool	Інструмент «Виділення тексту»
 	Text Selection	Виділення тексту

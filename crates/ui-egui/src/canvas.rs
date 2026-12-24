@@ -13,6 +13,7 @@ use crate::PhotocraftApp;
 use crate::state::{Tool, View};
 
 pub(super) mod ants;
+pub(crate) use ants::STEP as ANTS_STEP;
 pub mod artboard_ui;
 pub(crate) mod cam_preview;
 pub mod canvas_autoscroll;
@@ -112,7 +113,7 @@ use strokes::{HOLD_REPEAT_MS, draw_clone_preview, feed_live_stroke, pointer_butt
 #[cfg(test)]
 pub(crate) use strokes::{SPOT_HEALING_TRAIL, live_retouch_points};
 pub(crate) use tabs::embedded_area;
-pub use tiles::{EmbedTile, MAX_TILES, TileCamera, TileDrawn};
+pub use tiles::{EmbedTile, MAX_TILES, TileCamera, TileDrawn, whole_on_screen};
 pub(crate) use tiles::{TileViews, embedded_tiles, free_document_tile_views, free_idle_tile_views, tile_rect_ok, tile_views_bytes, tiles_show};
 pub(crate) use tabs::arranged_cells;
 pub(crate) use tabs::tab_title_at;
@@ -352,7 +353,7 @@ fn paint_selection_outline(app: &mut PhotocraftApp, input: SelectionPaintInput<'
             if !(carried && crate::transform_tool::draw_selection(app, input.painter, &input.xf, input.doc.id, segs, time)) {
                 marching_ants_segments(input.painter, &shown, segs, time);
             }
-            input.ctx.request_repaint_after(std::time::Duration::from_millis(100));
+            ants::march(input.ctx);
         }
     }
 }

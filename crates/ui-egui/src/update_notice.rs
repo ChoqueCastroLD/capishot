@@ -39,8 +39,11 @@ pub const NOTES: &str = "help.updateNotes";
 pub const UPDATE_NOW: &str = "help.updateNow";
 /// How often (seconds) a running app checks again.
 pub const RECHECK_SECS: f64 = 6.0 * 3600.0;
-/// `prefs.dialogs` key holding the version whose notice was dismissed: it isn't offered again.
+/// `prefs.dialogs` key holding the version whose notice was closed: the notice doesn't come back,
+/// the title bar's button ([`button`]) stays.
 const DISMISSED: &str = "ui.updateDismissed";
+/// `prefs.dialogs` key holding the version skipped (Skip This Version): no button either.
+const SKIPPED: &str = "ui.updateSkipped";
 
 /// Which download a copy takes, by how it was installed.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -248,6 +251,24 @@ pub fn is_newer(candidate: &str, current: &str) -> bool {
     }
 }
 
+/// The title bar's update button, its label and command: an update whose notice was closed or put
+/// off waits there, in sight and in nobody's way. (Closed, a version was never offered again, and
+/// people stayed months behind.) Not one that was skipped.
+pub fn button(app: &PhotocraftApp) -> Option<(&'static str, &'static str)> {
+    let shown = |tag: &str| app.ui.notices.iter().any(|n| n.tag.as_deref() == Some(tag));
+    #[cfg(not(target_arch = "wasm32"))]
+    if crate::win_update::ready().is_some() {
+        return (!shown(crate::win_update::READY_TAG)).then_some((tl!("Restart and Update"), crate::win_update::APPLY));
+    }
+    let update = app.ui.update.as_ref()?;
+    let skipped = app.session.prefs().dialogs.get(SKIPPED).and_then(Value::as_str) == Some(update.version.as_str());
+    if skipped || shown(TAG) || app.session.jobs().iter().any(|j| j.command == UPDATE_NOW) {
+        return None;
+    }
+    let installs = app.services.update_check.as_ref().is_some_and(|c| c.installs) && update.sha256.is_some();
+    Some(if installs { (tl!("Update"), UPDATE_NOW) } else { (tl!("Download"), COMMAND) })
+}
+
 /// Once per frame: when a manifest has arrived, offer the update it names; every
 /// [`RECHECK_SECS`] fetch it again.
 pub fn poll(app: &mut PhotocraftApp, now: f64) {
@@ -271,6 +292,7 @@ pub fn poll(app: &mut PhotocraftApp, now: f64) {
             if manual {
                 app.session.prefs.edit(|p| {
                     p.dialogs.remove(DISMISSED);
+                    p.dialogs.remove(SKIPPED);
                 });
             }
             offer(app, update);
@@ -328,7 +350,7 @@ pub fn offer(app: &mut PhotocraftApp, update: Update) {
     }
     lines.extend(update.notes.clone());
     let id = crate::notices::post(app, "Capishot {version} is available", lines, false, None);
-    let action = |label: &str, command: &str| crate::notices::NoticeAction { label: label.into(), command: command.into() };
+    let action = |label: &str, command: &str| crate::notices::NoticeAction { label: label.into(), command: command.into(), ..Default::default() };
     let mut actions = if installs { vec![action("Update", UPDATE_NOW), action("Later", LATER)] } else { vec![action("Download", COMMAND)] };
     if installs && !update.required {
         actions.push(action("Skip This Version", SKIP));
@@ -365,7 +387,9 @@ pub fn download(app: &mut PhotocraftApp, ctx: &egui::Context) -> Result<Value, S
 pub fn skip(app: &mut PhotocraftApp) -> Result<Value, String> {
     let version = app.ui.update.as_ref().map(|u| u.version.clone()).ok_or_else(|| tl!("No update is available").to_string())?;
     app.session.prefs.edit(|p| {
-        p.dialogs.insert(DISMISSED.into(), Value::String(version.clone()));
+        for key in [DISMISSED, SKIPPED] {
+            p.dialogs.insert(key.into(), Value::String(version.clone()));
+        }
     });
     app.ui.notices.retain(|n| n.tag.as_deref() != Some(TAG));
     Ok(json!({"skipped": version}))
@@ -522,6 +546,30 @@ mod tests {
         assert_eq!((z.sha256, z.required), (None, false), "a bad checksum is none; above the minimum it isn't required");
         // A local test server may be plain http.
         assert!(parse(r#"{"version": "0.14.0", "url_msi": "http://127.0.0.1:8000/c.msi"}"#, "0.13.0", false).is_some());
+    }
+
+    /// Closed or put off, an update stays one click away; skipped, it doesn't.
+    #[test]
+    fn the_title_bar_keeps_an_update_whose_notice_is_gone() {
+        let check = UpdateCheck { installs: true, ..Default::default() };
+        let mut app = PhotocraftApp::new(Session::new(), Services { update_check: Some(check.clone()), ..Default::default() });
+        let offer = |app: &mut PhotocraftApp| {
+            *check.manifest.lock().unwrap() = Some(format!(r#"{{"version": "9.0.0", "url_msi": "https://example.com/c.msi", "sha256": {{"msi": "{}"}}}}"#, "c".repeat(64)));
+            poll(app, 0.0);
+        };
+        assert_eq!(button(&app), None);
+        offer(&mut app);
+        assert_eq!(button(&app), None, "the notice is up");
+        let ctx = egui::Context::default();
+        dismissed(&mut app, Some(TAG));
+        app.ui.notices.clear();
+        assert_eq!(button(&app).map(|b| b.1), Some(UPDATE_NOW));
+        // The next start: no notice for that version, the button all the same.
+        offer(&mut app);
+        assert!(app.ui.notices.iter().all(|n| n.tag.as_deref() != Some(TAG)));
+        assert_eq!(button(&app).map(|b| b.1), Some(UPDATE_NOW));
+        crate::menus::invoke(&mut app, &ctx, SKIP, json!({})).unwrap();
+        assert_eq!(button(&app), None);
     }
 
     #[test]

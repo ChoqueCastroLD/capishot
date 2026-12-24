@@ -13,6 +13,10 @@ use crate::state::DialogKind;
 
 const MARK: &str = "__diskChanged";
 
+/// The error of a background save whose file another app changed: nothing was written, and the
+/// prompt opens ([`open`]).
+pub(crate) const CHANGED: &str = "changedOnDisk";
+
 pub fn owns(fields: &Map<String, Value>) -> bool {
     fields.contains_key(MARK)
 }
@@ -21,11 +25,13 @@ pub fn owns(fields: &Map<String, Value>) -> bool {
 /// that file; `None` saves as usual. `flat` is a flat file confirmed in the Save dialog, which
 /// is saved (and recorded) the way [`PhotocraftApp::save_dialog_flow`] does it.
 pub(crate) fn intercept(app: &mut PhotocraftApp, doc: DocId, path: &str, flat: bool, choices: crate::FormatChoices) -> Option<Result<Value, String>> {
-    if !app.changed_on_disk(doc, path) {
-        return None;
-    }
+    app.changed_on_disk(doc, path).then(|| Ok(open(app, doc, path, flat, choices)))
+}
+
+/// Opens the prompt ([`intercept`]'s arguments).
+pub(crate) fn open(app: &mut PhotocraftApp, doc: DocId, path: &str, flat: bool, choices: crate::FormatChoices) -> Value {
     if app.ui.dialogs.iter().any(|d| owns(&d.fields)) {
-        return Some(Ok(json!({"confirmationPending": true})));
+        return json!({"confirmationPending": true});
     }
     let name = crate::file_open::display_name(path);
     let message = crate::i18n::fmt(tl!("{name} was changed by another app after it was opened or saved here."), &[("name", name.as_str())]);
@@ -33,7 +39,7 @@ pub(crate) fn intercept(app: &mut PhotocraftApp, doc: DocId, path: &str, flat: b
     // A script's Targa, DDS or JPEG answer is kept for the save Replace writes.
     choices.record(&mut fields);
     let id = app.ui.open_dialog(DialogKind::Command, fields.as_object().cloned().unwrap_or_default());
-    Some(Ok(json!({"dialog": id, "confirmationPending": true})))
+    json!({"dialog": id, "confirmationPending": true})
 }
 
 pub fn body(ui: &mut egui::Ui, fields: &Map<String, Value>) {

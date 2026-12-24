@@ -637,8 +637,8 @@
 	Legacy Macintosh RGB	RGB Macintosh Lawas
 	Internet Standard RGB	RGB Standar Internet
 	Monitor RGB	RGB Monitor
-	Color Blindness — Protanopia-type	Buta Warna — Tipe Protanopia
-	Color Blindness — Deuteranopia-type	Buta Warna — Tipe Deuteranopia
+	Color Blindness (protanopia)	Buta Warna (Tipe Protanopia)
+	Color Blindness (deuteranopia)	Buta Warna (Tipe Deuteranopia)
 	Zoom In	Perbesar
 	Zoom Out	Perkecil
 	Fit on Screen	Pas di Layar
@@ -1381,7 +1381,7 @@
 	Photo Filter	Filter Foto
 	Capishot	Capishot
 	Capishot Manages Colors	Capishot Mengelola Warna
-	Capishot — an open-source, native image editor written in Rust.	Capishot — editor gambar native open-source yang ditulis dengan Rust.
+	Capishot, an open-source, native image editor written in Rust.	Capishot, editor gambar native open-source yang ditulis dengan Rust.
 	Pin Depth:	Kedalaman Pin:
 	Pixel Length:	Panjang Piksel:
 	Pixels/Centimeter	Piksel/Sentimeter
@@ -2970,7 +2970,7 @@ fontWeight	Italic	Miring
 	Color to Alpha…	Warna ke Alpha…
 	Transparency Threshold	Ambang transparansi
 	Opacity Threshold	Ambang opasitas
-	Capishot — Screen Color Picker	Capishot — Pemilih Warna Layar
+	Capishot · Screen Color Picker	Capishot · Pemilih Warna Layar
 
 	Rasterize svg groups deeper than	Rasterisasi grup SVG yang lebih dalam dari ini
 	0 turns this threshold off; SVG groups nested deeper than 100 levels are always rasterized.	0 menonaktifkan ambang ini; grup SVG yang bersarang lebih dari 100 tingkat selalu dirasterisasi.
@@ -3058,10 +3058,10 @@ fontWeight	Italic	Miring
 	This browser build keeps undo history in memory. Scratch disk settings apply to the desktop app.	Versi browser ini menyimpan riwayat urungkan di memori. Pengaturan disk sementara berlaku untuk aplikasi desktop.
 	Memory budget (MiB)	Batas memori (MiB)
 	Undo disk budget (MiB)	Batas disk untuk urungkan (MiB)
-	No subject found — try Object Selection or the Lasso	Subjek tidak ditemukan — coba Seleksi Objek atau Laso
+	No subject found. Try Object Selection or the Lasso	Subjek tidak ditemukan. Coba Seleksi Objek atau Laso
 	Quick Selection found nothing there	Seleksi Cepat tidak menemukan apa pun di sana
-	Object Selection found nothing there — try a tighter rectangle	Seleksi Objek tidak menemukan apa pun di sana — coba persegi panjang yang lebih rapat
-	No subject found — try a rectangle around the object	Subjek tidak ditemukan — coba persegi panjang di sekitar objek
+	Object Selection found nothing there. Try a tighter rectangle	Seleksi Objek tidak menemukan apa pun di sana. Coba persegi panjang yang lebih rapat
+	No subject found. Try a rectangle around the object	Subjek tidak ditemukan. Coba persegi panjang di sekitar objek
 	Next Document	Dokumen Berikutnya
 	Previous Document	Dokumen Sebelumnya
 	Appearance Settings…	Pengaturan Tampilan…
@@ -3492,8 +3492,8 @@ curves	Smooth	Haluskan
 	Medium Blue	Biru Sedang
 	Light Gray	Abu-abu Muda
 	Object Finder	Pencari Objek
-	No object found there — drag a rectangle around it	Tidak ada objek ditemukan di sana — seret persegi panjang di sekelilingnya
-	The active layer has no pixels here — turn on Sample All Layers or select a layer with pixels	Layer aktif tidak memiliki piksel di sini — aktifkan Sampel Semua Layer atau pilih layer yang berisi piksel
+	No object found there. Drag a rectangle around it	Tidak ada objek ditemukan di sana. Seret persegi panjang di sekelilingnya
+	The active layer has no pixels here. Turn on Sample All Layers or select a layer with pixels	Layer aktif tidak memiliki piksel di sini. Aktifkan Sampel Semua Layer atau pilih layer yang berisi piksel
 	Remove after each stroke	Hapus setelah setiap goresan
 	Apply the removal ({key})	Terapkan penghapusan ({key})
 	Strokes to remove: {n} (Enter applies, Esc cancels)	Goresan untuk dihapus: {n} (Enter menerapkan, Esc membatalkan)
@@ -4024,7 +4024,6 @@ curves	Smooth	Haluskan
 	My Themes	Tema Saya
 	This layer is empty here: choose the layer with the page	Lapisan ini kosong di sini: pilih lapisan yang berisi halaman
 	This stroke is outside the page	Goresan ini berada di luar halaman
-	This stroke covers nothing that can change: check the selection	Goresan ini tidak mencakup apa pun yang dapat diubah: periksa seleksi
 	Nothing is left around this stroke to fill it from	Tidak ada yang tersisa di sekitar goresan ini untuk mengisinya
 	Text Selection Tool	Alat Pilih Teks
 	Text Selection	Pilih Teks

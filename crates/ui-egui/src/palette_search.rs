@@ -65,7 +65,27 @@ pub const SYNONYMS: &[(&[&str], &str)] = &[
     (&["seleccionar todo", "selecionar tudo", "select all", "todo", "tudo"], "select.all"),
     (&["deseleccionar", "desmarcar", "deselect", "quitar seleccion"], "select.deselect"),
     (&["invertir seleccion", "inverter selecao", "invert selection"], "select.inverse"),
-    (&["limpiar", "limpar", "clean", "quitar texto", "remover texto", "inpaint", "ia", "ai"], "edit.inpaintAi"),
+    (
+        &["expandir seleccion", "extender seleccion", "agrandar seleccion", "ampliar seleccion", "engordar seleccion", "expandir selecao", "aumentar selecao", "expand selection", "grow selection"],
+        "select.modify.expand",
+    ),
+    (
+        &["contraer seleccion", "reducir seleccion", "encoger seleccion", "achicar seleccion", "contrair selecao", "reduzir selecao", "contract selection", "shrink selection"],
+        "select.modify.contract",
+    ),
+    (
+        &[
+            "quitar con ia", "borrar con ia", "remover con ia", "limpiar con ia", "quitar texto", "borrar texto", "limpiar texto", "redibujar", "remover com ia", "apagar com ia",
+            "limpar com ia", "remover texto", "apagar texto", "remove with ai", "remove text", "redraw", "inpaint", "ia", "ai",
+        ],
+        "tool:RemoveAi",
+    ),
+    (&["detectar texto", "seleccionar texto", "selecionar texto", "detect text", "select text"], "tool:TextSelection"),
+    (&["limpiar globo", "vaciar globo", "quitar texto del globo", "limpar balao", "clean bubble"], "tool:BubbleTextRemover"),
+    (&["globo", "texto en globo", "balao", "bubble", "balloon"], "tool:BubbleType"),
+    (&["limpiar", "limpar", "clean"], "edit.inpaintAi"),
+    (&["upscale", "upscaling", "escalar con ia", "mejorar resolucion", "mejorar calidad", "subir resolucion", "melhorar resolucao", "melhorar qualidade", "enhance"], "image.upscaleAi"),
+    (&["lote", "lotes", "por lotes", "em lote", "batch"], "file.automate.batch"),
     (&["tono", "saturacion", "saturacao", "hue", "saturation", "colores", "cores"], "image.adjustments.hueSaturation"),
     (&["niveles", "niveis", "levels"], "image.adjustments.levels"),
     (&["curvas", "curves"], "image.adjustments.curves"),
@@ -213,6 +233,32 @@ mod tests {
         assert_eq!(synonym_targets("desenf").first().map(|t| t.1), Some("filter.blur.gaussianBlur"));
         assert_eq!(synonym_targets("Tamaño").first().map(|t| t.1), Some("image.imageSize"));
         assert!(synonym_targets("ab").is_empty(), "two letters are too few");
+    }
+
+    /// What scanlators asked for in chat because they couldn't find it.
+    #[test]
+    fn the_words_people_asked_with_find_the_command() {
+        for (query, target) in [
+            ("extender selección", "select.modify.expand"),
+            ("Expandir selección", "select.modify.expand"),
+            ("reducir seleccion", "select.modify.contract"),
+            ("contraer", "select.modify.contract"),
+            ("quitar con IA", "tool:RemoveAi"),
+            ("redibujar", "tool:RemoveAi"),
+            ("upscale", "image.upscaleAi"),
+            ("quitar texto", "tool:RemoveAi"),
+            ("detectar texto", "tool:TextSelection"),
+            ("limpiar globo", "tool:BubbleTextRemover"),
+            ("lote", "file.automate.batch"),
+            ("limpiar", "edit.inpaintAi"),
+        ] {
+            assert_eq!(synonym_targets(query).first().map(|t| t.1), Some(target), "{query}");
+        }
+        for (_, target) in SYNONYMS {
+            if let Some(name) = target.strip_prefix("tool:") {
+                assert!(crate::state::Tool::from_name(name).is_some(), "{target}");
+            }
+        }
     }
 
     #[test]

@@ -83,6 +83,7 @@ pub mod perf_span;
 pub mod perf_window;
 pub mod recovery_ui;
 pub mod remove_ai_ui;
+pub(crate) mod refusal;
 pub mod safe_area;
 pub mod simple_ui;
 pub mod telemetry;
@@ -720,6 +721,8 @@ pub struct PhotocraftApp {
     pub(crate) bubble_press_committed: bool,
     /// Remove with AI: a run waiting for its first-use model download (`remove_ai_ui`).
     pub(crate) remove_ai: remove_ai_ui::Pending,
+    /// Bubbles clicked while one was being cleaned ([`tools::bubble_text_ui::click`]).
+    pub(crate) bubble_clicks: std::collections::VecDeque<(DocId, serde_json::Value)>,
     /// Window › Font Projects and the font menus' project sections (`font_projects_ui`).
     pub(crate) font_projects: font_projects_ui::State,
     /// File › Export › Export Open Documents as ZIP… (`zip_export_ui`).
@@ -828,6 +831,11 @@ pub struct PhotocraftApp {
     /// Each document's own file as it was when the document was opened from it or saved to it
     /// (see [`FileStamp`]).
     pub(crate) disk_stamps: HashMap<photocraft_doc::DocId, (String, FileStamp)>,
+    /// The next background save stops ([`disk_change_prompt::CHANGED`]) unless its file still
+    /// looks like this.
+    pub(crate) expected_stamp: Option<FileStamp>,
+    /// How the file a background save just wrote looks, read on its worker.
+    pub(crate) written_stamp: Option<(String, FileStamp)>,
     /// A save to an RGB Targa parked behind the Targa Options prompt (see `targa_options_ui`).
     pub(crate) targa_options: Option<targa_options_ui::Prompt>,
     /// A save to a JPEG parked behind the JPEG Options prompt (see `jpeg_options_ui`).

@@ -469,7 +469,7 @@ fn short_list(names: &[String]) -> String {
 fn set_actions(app: &mut PhotocraftApp, id: u64, actions: &[(&str, &str)]) {
     if let Some(n) = app.ui.notices.iter_mut().find(|n| n.id == id) {
         n.actions =
-            actions.iter().map(|(label, command)| crate::notices::NoticeAction { label: (*label).to_string(), command: (*command).to_string() }).collect();
+            actions.iter().map(|(label, command)| crate::notices::NoticeAction { label: (*label).to_string(), command: (*command).to_string(), ..Default::default() }).collect();
     }
 }
 

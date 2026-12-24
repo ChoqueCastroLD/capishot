@@ -660,8 +660,8 @@
 	Legacy Macintosh RGB	Starší Macintosh RGB
 	Internet Standard RGB	Internetový standard RGB
 	Monitor RGB	RGB monitoru
-	Color Blindness — Protanopia-type	Barvoslepost — protanopie
-	Color Blindness — Deuteranopia-type	Barvoslepost — deuteranopie
+	Color Blindness (protanopia)	Barvoslepost (protanopie)
+	Color Blindness (deuteranopia)	Barvoslepost (deuteranopie)
 	Zoom In	Přiblížit
 	Zoom Out	Oddálit
 	Fit on Screen	Přizpůsobit obrazovce
@@ -1402,7 +1402,7 @@
 	Photo Filter	Fotografický filtr
 	Capishot	Capishot
 	Capishot Manages Colors	Barvy spravuje Capishot
-	Capishot — an open-source, native image editor written in Rust.	Capishot — nativní editor obrázků s otevřeným zdrojovým kódem napsaný v jazyce Rust.
+	Capishot, an open-source, native image editor written in Rust.	Capishot, nativní editor obrázků s otevřeným zdrojovým kódem napsaný v jazyce Rust.
 	Pin Depth:	Hloubka špendlíku:
 	Pixel Length:	Délka v pixelech:
 	Pixels/Centimeter	Pixely/centimetr
@@ -2545,7 +2545,7 @@ fontWeight	Italic	Kurzíva
 	Color to Alpha…	Barva na alfu…
 	Transparency Threshold	Práh průhlednosti
 	Opacity Threshold	Práh krytí
-	Capishot — Screen Color Picker	Capishot — Výběr barvy obrazovky
+	Capishot · Screen Color Picker	Capishot · Výběr barvy obrazovky
 
 	Rasterize svg groups deeper than	Rasterizovat skupiny SVG hlubší než tato úroveň
 	0 turns this threshold off; SVG groups nested deeper than 100 levels are always rasterized.	0 vypne tento práh; skupiny SVG vnořené hlouběji než 100 úrovní se rastrují vždy.
@@ -2634,10 +2634,10 @@ fontWeight	Italic	Kurzíva
 	The memory budget is shared by document pixels, embedded data and undo history. It grows as needed; other app memory is additional.	Limit paměti je společný pro pixely dokumentů, vložená data a historii změn. Paměť se přiděluje podle potřeby; ostatní paměť aplikace je navíc.
 	Undo disk space grows only when needed, up to this limit. Zero disables disk caching. Scratch paths apply to the next cache session.	Místo na disku pro historii roste pouze podle potřeby až do tohoto limitu. Nula vypíná diskovou mezipaměť. Cesty odkládacích disků se použijí při příští relaci mezipaměti.
 	This browser build keeps undo history in memory. Scratch disk settings apply to the desktop app.	Tato verze pro prohlížeč uchovává historii změn v paměti. Nastavení odkládacích disků platí pro aplikaci pro počítač.
-	No subject found — try Object Selection or the Lasso	Nebyl nalezen žádný objekt — zkuste Výběr objektu nebo Laso
+	No subject found. Try Object Selection or the Lasso	Nebyl nalezen žádný objekt. Zkuste Výběr objektu nebo Laso
 	Quick Selection found nothing there	Rychlý výběr zde nic nenašel
-	Object Selection found nothing there — try a tighter rectangle	Výběr objektu zde nic nenašel — zkuste těsnější obdélník
-	No subject found — try a rectangle around the object	Nebyl nalezen žádný objekt — zkuste obdélník kolem objektu
+	Object Selection found nothing there. Try a tighter rectangle	Výběr objektu zde nic nenašel. Zkuste těsnější obdélník
+	No subject found. Try a rectangle around the object	Nebyl nalezen žádný objekt. Zkuste obdélník kolem objektu
 	Next Document	Další dokument
 	Previous Document	Předchozí dokument
 	Appearance Settings…	Nastavení vzhledu…
@@ -4086,8 +4086,8 @@ navigator	Zoom	Zvětšení
 	Light Red	Světle červená
 	Medium Blue	Středně modrá
 	Object Finder	Hledání objektů
-	No object found there — drag a rectangle around it	Nebyl tam nalezen žádný objekt — přetáhněte kolem něj obdélník
-	The active layer has no pixels here — turn on Sample All Layers or select a layer with pixels	Aktivní vrstva tu nemá žádné pixely — zapněte Vzorkovat všechny vrstvy nebo vyberte vrstvu s pixely
+	No object found there. Drag a rectangle around it	Nebyl tam nalezen žádný objekt. Přetáhněte kolem něj obdélník
+	The active layer has no pixels here. Turn on Sample All Layers or select a layer with pixels	Aktivní vrstva tu nemá žádné pixely. Zapněte Vzorkovat všechny vrstvy nebo vyberte vrstvu s pixely
 	Remove after each stroke	Odstranit po každém tahu
 	Apply the removal ({key})	Použít odstranění ({key})
 	Strokes to remove: {n} (Enter applies, Esc cancels)	Tahy k odstranění: {n} (Enter použije, Esc zruší)
@@ -4737,7 +4737,6 @@ cameraRaw	Dehaze	Odstranění oparu
 	My Themes	Moje motivy
 	This layer is empty here: choose the layer with the page	Tato vrstva je zde prázdná: vyberte vrstvu se stránkou
 	This stroke is outside the page	Tento tah je mimo stránku
-	This stroke covers nothing that can change: check the selection	Tento tah nepokrývá nic, co lze změnit: zkontrolujte výběr
 	Nothing is left around this stroke to fill it from	Kolem tohoto tahu nezbylo nic, čím by se dal vyplnit
 	Text Selection Tool	Nástroj Výběr textu
 	Text Selection	Výběr textu

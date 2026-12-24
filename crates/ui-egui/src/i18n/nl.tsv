@@ -644,8 +644,8 @@
 	Legacy Macintosh RGB	Verouderde Macintosh RGB
 	Internet Standard RGB	Internetstandaard RGB
 	Monitor RGB	Monitor-RGB
-	Color Blindness — Protanopia-type	Kleurenblindheid — type protanopie
-	Color Blindness — Deuteranopia-type	Kleurenblindheid — type deuteranopie
+	Color Blindness (protanopia)	Kleurenblindheid (type protanopie)
+	Color Blindness (deuteranopia)	Kleurenblindheid (type deuteranopie)
 	Zoom In	Inzoomen
 	Zoom Out	Uitzoomen
 	Fit on Screen	Passend in scherm
@@ -1371,7 +1371,7 @@
 	Photo Filter	Fotofilter
 	Capishot	Capishot
 	Capishot Manages Colors	Capishot beheert kleuren
-	Capishot — an open-source, native image editor written in Rust.	Capishot — een opensource, native afbeeldingseditor geschreven in Rust.
+	Capishot, an open-source, native image editor written in Rust.	Capishot, een opensource, native afbeeldingseditor geschreven in Rust.
 	Pin Depth:	Speldiepte:
 	Pixel Length:	Pixellengte:
 	Pixels/Centimeter	Pixels/centimeter
@@ -3804,10 +3804,10 @@ cameraRaw	Whites	Witten
 	This browser build keeps undo history in memory. Scratch disk settings apply to the desktop app.	Deze browserversie bewaart de geschiedenis voor ongedaan maken in het geheugen. Werkschijfinstellingen gelden voor de desktop-app.
 	Memory budget (MiB)	Geheugenlimiet (MiB)
 	Undo disk budget (MiB)	Schijflimiet voor ongedaan maken (MiB)
-	No subject found — try Object Selection or the Lasso	Geen onderwerp gevonden — probeer Objectselectie of de Lasso
+	No subject found. Try Object Selection or the Lasso	Geen onderwerp gevonden. Probeer Objectselectie of de Lasso
 	Quick Selection found nothing there	Snelle selectie heeft daar niets gevonden
-	Object Selection found nothing there — try a tighter rectangle	Objectselectie heeft daar niets gevonden — probeer een krappere rechthoek
-	No subject found — try a rectangle around the object	Geen onderwerp gevonden — probeer een rechthoek rond het object
+	Object Selection found nothing there. Try a tighter rectangle	Objectselectie heeft daar niets gevonden. Probeer een krappere rechthoek
+	No subject found. Try a rectangle around the object	Geen onderwerp gevonden. Probeer een rechthoek rond het object
 	Next Document	Volgend document
 	Previous Document	Vorig document
 	Appearance Settings…	Weergave-instellingen…
@@ -3866,7 +3866,7 @@ cameraData	Lens	Lens
 	There is no crop size or ratio to save	Er is geen uitsnijformaat of verhouding om op te slaan
 	Search settings…	Instellingen zoeken…
 	No matching settings	Geen overeenkomende instellingen
-	Capishot — Screen Color Picker	Capishot — Schermkleurkiezer
+	Capishot · Screen Color Picker	Capishot · Schermkleurkiezer
 # Edit › Content-Aware Fill workspace
 	Sampling Brush Tool	Gereedschap Monsterpenseel
 	Sampling Area Overlay	Overlay van monstergebied
@@ -4237,8 +4237,8 @@ curves	Smooth	Vloeiend maken
 	Medium Blue	Middelblauw
 	Light Gray	Lichtgrijs
 	Object Finder	Objectzoeker
-	No object found there — drag a rectangle around it	Daar is geen object gevonden — sleep er een rechthoek omheen
-	The active layer has no pixels here — turn on Sample All Layers or select a layer with pixels	De actieve laag heeft hier geen pixels — zet Alle lagen samplen aan of selecteer een laag met pixels
+	No object found there. Drag a rectangle around it	Daar is geen object gevonden. Sleep er een rechthoek omheen
+	The active layer has no pixels here. Turn on Sample All Layers or select a layer with pixels	De actieve laag heeft hier geen pixels. Zet Alle lagen samplen aan of selecteer een laag met pixels
 	Remove after each stroke	Verwijderen na elke streek
 	Apply the removal ({key})	Verwijdering toepassen ({key})
 	Strokes to remove: {n} (Enter applies, Esc cancels)	Streken om te verwijderen: {n} (Enter past toe, Esc annuleert)
@@ -4750,7 +4750,6 @@ curves	Smooth	Vloeiend maken
 	My Themes	Mijn thema's
 	This layer is empty here: choose the layer with the page	Deze laag is hier leeg: kies de laag met de pagina
 	This stroke is outside the page	Deze streek valt buiten de pagina
-	This stroke covers nothing that can change: check the selection	Deze streek bedekt niets wat kan veranderen: controleer de selectie
 	Nothing is left around this stroke to fill it from	Rond deze streek is niets over om hem mee te vullen
 	Text Selection Tool	Gereedschap Tekstselectie
 	Text Selection	Tekstselectie

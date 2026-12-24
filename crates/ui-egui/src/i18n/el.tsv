@@ -819,7 +819,7 @@
 	Perspective Warp is not active	Ο μετασχηματισμός προοπτικής δεν είναι ενεργός
 	Perspective Warp: draw planes along the image's perspective, then switch to Warp	Μετασχηματισμός προοπτικής: σχεδιάστε επίπεδα σύμφωνα με την προοπτική της εικόνας και έπειτα επιλέξτε Παραμόρφωση
 	Capishot Manages Colors	Διαχείριση χρωμάτων από το Capishot
-	Capishot — an open-source, native image editor written in Rust.	Capishot — εγγενής εφαρμογή επεξεργασίας εικόνας ανοικτού κώδικα, γραμμένη σε Rust.
+	Capishot, an open-source, native image editor written in Rust.	Capishot, εγγενής εφαρμογή επεξεργασίας εικόνας ανοικτού κώδικα, γραμμένη σε Rust.
 	Pixels/Centimeter	Εικονοστοιχεία/εκατοστό
 	Pixels/Inch	Εικονοστοιχεία/ίντσα
 	Position and Size	Θέση και μέγεθος
@@ -2239,8 +2239,8 @@
 	Collapse	Σύμπτυξη
 	Collapse group  ({key}-click: all groups)	Σύμπτυξη ομάδας  ({key}-κλικ: όλες οι ομάδες)
 	Color & Swatches	Χρώμα και δείγματα
-	Color Blindness — Deuteranopia-type	Αχρωματοψία — τύπος δευτερανωπίας
-	Color Blindness — Protanopia-type	Αχρωματοψία — τύπος πρωτανωπίας
+	Color Blindness (deuteranopia)	Αχρωματοψία (τύπος δευτερανωπίας)
+	Color Blindness (protanopia)	Αχρωματοψία (τύπος πρωτανωπίας)
 	Color Decontaminate	Απομάκρυνση χρωματικής επιμόλυνσης
 	Color Dynamics	Δυναμική χρώματος
 	Color Halftone	Χρωματικός ημιτονισμός
@@ -3650,7 +3650,7 @@ fontWeight	Thin	Πολύ λεπτά
 	Color to Alpha…	Χρώμα σε άλφα…
 	Transparency Threshold	Κατώφλι διαφάνειας
 	Opacity Threshold	Κατώφλι αδιαφάνειας
-	Capishot — Screen Color Picker	Capishot — Επιλογή χρώματος οθόνης
+	Capishot · Screen Color Picker	Capishot · Επιλογή χρώματος οθόνης
 
 	Rasterize svg groups deeper than	Ραστεροποίηση ομάδων SVG πέρα από αυτό το βάθος
 	0 turns this threshold off; SVG groups nested deeper than 100 levels are always rasterized.	Το 0 απενεργοποιεί αυτό το όριο· ομάδες SVG με ένθεση βαθύτερη από 100 επίπεδα ραστεροποιούνται πάντα.
@@ -3738,10 +3738,10 @@ fontWeight	Thin	Πολύ λεπτά
 	This browser build keeps undo history in memory. Scratch disk settings apply to the desktop app.	Αυτή η έκδοση προγράμματος περιήγησης κρατά το ιστορικό αναίρεσης στη μνήμη. Οι ρυθμίσεις δίσκων εργασίας ισχύουν για την εφαρμογή υπολογιστή.
 	Memory budget (MiB)	Όριο μνήμης (MiB)
 	Undo disk budget (MiB)	Όριο δίσκου για αναίρεση (MiB)
-	No subject found — try Object Selection or the Lasso	Δεν βρέθηκε θέμα — δοκιμάστε την Επιλογή αντικειμένου ή το Λάσο
+	No subject found. Try Object Selection or the Lasso	Δεν βρέθηκε θέμα. Δοκιμάστε την Επιλογή αντικειμένου ή το Λάσο
 	Quick Selection found nothing there	Η Γρήγορη επιλογή δεν βρήκε τίποτα εκεί
-	Object Selection found nothing there — try a tighter rectangle	Η Επιλογή αντικειμένου δεν βρήκε τίποτα εκεί — δοκιμάστε ένα πιο στενό ορθογώνιο
-	No subject found — try a rectangle around the object	Δεν βρέθηκε θέμα — δοκιμάστε ένα ορθογώνιο γύρω από το αντικείμενο
+	Object Selection found nothing there. Try a tighter rectangle	Η Επιλογή αντικειμένου δεν βρήκε τίποτα εκεί. Δοκιμάστε ένα πιο στενό ορθογώνιο
+	No subject found. Try a rectangle around the object	Δεν βρέθηκε θέμα. Δοκιμάστε ένα ορθογώνιο γύρω από το αντικείμενο
 	Next Document	Επόμενο έγγραφο
 	Previous Document	Προηγούμενο έγγραφο
 	Appearance Settings…	Ρυθμίσεις εμφάνισης…
@@ -4177,8 +4177,8 @@ curves	Smooth	Εξομάλυνση
 	Medium Blue	Μεσαίο μπλε
 	Light Gray	Ανοιχτό γκρι
 	Object Finder	Εύρεση αντικειμένων
-	No object found there — drag a rectangle around it	Δεν βρέθηκε αντικείμενο εκεί — σύρετε ένα ορθογώνιο γύρω του
-	The active layer has no pixels here — turn on Sample All Layers or select a layer with pixels	Το ενεργό επίπεδο δεν έχει εικονοστοιχεία εδώ — ενεργοποιήστε τη Δειγματοληψία όλων των επιπέδων ή επιλέξτε ένα επίπεδο με εικονοστοιχεία
+	No object found there. Drag a rectangle around it	Δεν βρέθηκε αντικείμενο εκεί. Σύρετε ένα ορθογώνιο γύρω του
+	The active layer has no pixels here. Turn on Sample All Layers or select a layer with pixels	Το ενεργό επίπεδο δεν έχει εικονοστοιχεία εδώ. Ενεργοποιήστε τη Δειγματοληψία όλων των επιπέδων ή επιλέξτε ένα επίπεδο με εικονοστοιχεία
 	Remove after each stroke	Αφαίρεση μετά από κάθε πινελιά
 	Apply the removal ({key})	Εφαρμογή της αφαίρεσης ({key})
 	Strokes to remove: {n} (Enter applies, Esc cancels)	Πινελιές προς αφαίρεση: {n} (Enter εφαρμόζει, Esc ακυρώνει)
@@ -4694,7 +4694,6 @@ curves	Smooth	Εξομάλυνση
 	My Themes	Τα θέματά μου
 	This layer is empty here: choose the layer with the page	Αυτό το επίπεδο είναι κενό εδώ: επιλέξτε το επίπεδο με τη σελίδα
 	This stroke is outside the page	Αυτή η πινελιά είναι εκτός σελίδας
-	This stroke covers nothing that can change: check the selection	Αυτή η πινελιά δεν καλύπτει τίποτα που μπορεί να αλλάξει: ελέγξτε την επιλογή
 	Nothing is left around this stroke to fill it from	Δεν έχει απομείνει τίποτα γύρω από αυτή την πινελιά για να γεμίσει
 	Text Selection Tool	Εργαλείο Επιλογή κειμένου
 	Text Selection	Επιλογή κειμένου

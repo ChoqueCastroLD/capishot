@@ -218,7 +218,7 @@ pub(crate) fn commit(app: &mut PhotocraftApp, tool: Tool, cmd: &str, p: Value) -
         }
         Ok(_) => {}
         Err(e) => {
-            app.ui.status = remove_refusal(e.clone());
+            app.ui.status.clone_from(e);
             app.ui.status_error = true;
         }
     }
@@ -372,7 +372,7 @@ pub fn finish_object_selection(app: &mut PhotocraftApp, start: [f64; 2], end: [f
         };
         let r = app.run("select.object", json!({"point": [end[0], end[1]], "mode": mode, "sampleAllLayers": sample_all}));
         crate::object_finder::clear(app);
-        report_smart_result(app, r, tl!("No object found there — drag a rectangle around it"));
+        report_smart_result(app, r, tl!("No object found there. Drag a rectangle around it"));
         return;
     }
     if w < 2.0 || h < 2.0 {
@@ -390,7 +390,7 @@ pub fn finish_object_selection(app: &mut PhotocraftApp, start: [f64; 2], end: [f
         "replace"
     };
     let r = app.run("select.object", json!({"rect": [x.round(), y.round(), w.round(), h.round()], "mode": mode, "sampleAllLayers": sample_all}));
-    report_smart_result(app, r, tl!("Object Selection found nothing there — try a tighter rectangle"));
+    report_smart_result(app, r, tl!("Object Selection found nothing there. Try a tighter rectangle"));
 }
 
 /// Reports a smart-selection command result in the status bar. Engine errors are already
@@ -401,19 +401,6 @@ pub fn report_smart_result(app: &mut PhotocraftApp, res: Result<Value, String>, 
     if matches!(res, Ok(ref v) if v.get("changed").and_then(Value::as_bool) == Some(false)) {
         app.ui.status = empty_msg.into();
         app.ui.status_error = false;
-    }
-}
-
-/// What a Remove stroke's refusal says to the person: the engine's text is for agents, in English.
-pub fn remove_refusal(err: String) -> String {
-    if err.contains("the stroke is outside the canvas") {
-        tl!("This stroke is outside the page").into()
-    } else if err.contains("the stroke doesn't cover anything") {
-        tl!("This stroke covers nothing that can change: check the selection").into()
-    } else if err.contains("nothing is left around the stroke") {
-        tl!("Nothing is left around this stroke to fill it from").into()
-    } else {
-        err
     }
 }
 
@@ -716,7 +703,7 @@ pub fn options_bar(app: &mut PhotocraftApp, ui: &mut egui::Ui, tool: Tool) -> bo
             crate::widgets::vline(ui, 22.0);
             if crate::widgets::secondary_button(ui, tl!("Select Subject"), 0.0).clicked() {
                 let r = app.run("select.subject", json!({}));
-                report_smart_result(app, r, tl!("No subject found — try Object Selection or the Lasso"));
+                report_smart_result(app, r, tl!("No subject found. Try Object Selection or the Lasso"));
             }
         }
         Tool::ObjectSelection => {
@@ -726,7 +713,7 @@ pub fn options_bar(app: &mut PhotocraftApp, ui: &mut egui::Ui, tool: Tool) -> bo
             crate::widgets::vline(ui, 22.0);
             if crate::widgets::secondary_button(ui, tl!("Select Subject"), 0.0).clicked() {
                 let r = app.run("select.subject", json!({}));
-                report_smart_result(app, r, tl!("No subject found — try a rectangle around the object"));
+                report_smart_result(app, r, tl!("No subject found. Try a rectangle around the object"));
             }
         }
         Tool::TextSelection => crate::text_select_ui::options_bar(app, ui),

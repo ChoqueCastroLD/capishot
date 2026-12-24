@@ -157,16 +157,12 @@ pub fn parse_helper_args(args: &[OsString]) -> Option<Result<(Plan, u32), String
 /// Starts the helper for `plan`, detached (it outlives this process).
 pub fn spawn_helper(plan: &Plan) -> std::io::Result<()> {
     let exe = std::env::current_exe()?;
-    // A portable copy's exe is replaced, and an AppImage's mount goes away when it exits: run the
-    // helper from a copy outside them.
-    let helper = if plan.kind != Kind::Msi {
-        std::fs::create_dir_all(&plan.updates_dir)?;
-        let copy = plan.updates_dir.join(format!("capishot-update-helper{}", std::env::consts::EXE_SUFFIX));
-        std::fs::copy(&exe, &copy)?;
-        copy
-    } else {
-        exe
-    };
+    // The app's exe is what gets replaced, and an AppImage's mount goes away when it exits: run
+    // the helper from a copy outside them. (Windows Installer finds an exe in use otherwise, and
+    // puts the new one in place at the next restart of Windows, which its fast start-up skips.)
+    std::fs::create_dir_all(&plan.updates_dir)?;
+    let helper = plan.updates_dir.join(format!("capishot-update-helper{}", std::env::consts::EXE_SUFFIX));
+    std::fs::copy(&exe, &helper)?;
     let mut cmd = std::process::Command::new(helper);
     cmd.args(helper_args(plan, std::process::id()));
     #[cfg(windows)]
@@ -422,7 +418,7 @@ pub fn run_helper(args: &[OsString]) -> Option<Result<(), String>> {
 pub const DOWNLOAD: &str = crate::update_notice::UPDATE_NOW;
 /// The command that quits and installs a downloaded update.
 pub const APPLY: &str = "help.restartAndUpdate";
-const READY_TAG: &str = "update-ready";
+pub(crate) const READY_TAG: &str = "update-ready";
 
 /// A downloaded update, ready to install.
 #[derive(Clone, Debug)]
@@ -529,22 +525,19 @@ pub fn on_download_end(app: &mut PhotocraftApp, label: &str, outcome: photocraft
     }
 }
 
-/// Each frame: a finished download offers to restart (or, with automatic installs, installs when
-/// the app closes).
+/// Each frame: a finished download is installed when the app closes, and a notice offers to
+/// restart now. (Asked for and downloaded, it used to be forgotten by a plain close.)
 pub fn tick(app: &mut PhotocraftApp) {
     let Some(r) = ready() else { return };
-    if app.ui.notices.iter().any(|n| n.tag.as_deref() == Some(READY_TAG)) || pending() {
+    if pending() {
         return;
     }
-    let auto = app.session.prefs().interface.auto_install_updates;
-    if auto {
-        set_pending(Some(r.plan.clone()));
-    }
-    let line = if auto { "It will be installed when you close Capishot." } else { "Capishot restarts to install it; open documents ask to be saved first." };
+    set_pending(Some(r.plan.clone()));
+    let line = "It will be installed when you close Capishot.";
     let id = crate::notices::post(app, "Capishot {version} is ready to install", vec![line.into()], false, None);
     if let Some(n) = app.ui.notices.iter_mut().find(|n| n.id == id) {
         n.args = vec![("version".into(), r.plan.version.clone())];
-        n.actions = vec![crate::notices::NoticeAction { label: "Restart and Update".into(), command: APPLY.into() }];
+        n.actions = vec![crate::notices::NoticeAction { label: "Restart and Update".into(), command: APPLY.into(), ..Default::default() }];
         n.tag = Some(READY_TAG.into());
         n.sticky = true;
     }
@@ -562,7 +555,21 @@ pub fn apply(app: &mut PhotocraftApp, ctx: &egui::Context) -> Result<Value, Stri
 
 /// At launch: report what the last update did when it failed or was cancelled.
 pub fn report_last(app: &mut PhotocraftApp, portable: bool) {
-    let Some(o) = take_outcome(&updates_dir(portable)) else { return };
+    report(app, &updates_dir(portable));
+}
+
+fn report(app: &mut PhotocraftApp, dir: &Path) {
+    let Some(o) = take_outcome(dir) else { return };
+    crate::telemetry::update_result(&o);
+    if o.ok && crate::update_notice::is_newer(&o.version, photocraft_engine::build_info::VERSION) {
+        // Windows Installer finishes at the next restart (3010).
+        let id = crate::notices::post(app, "Restart Windows to finish updating to Capishot {version}", vec!["Choose Restart, not Shut down.".into()], false, None);
+        if let Some(n) = app.ui.notices.iter_mut().find(|n| n.id == id) {
+            n.args = vec![("version".into(), o.version.clone())];
+            n.sticky = true;
+        }
+        return;
+    }
     if o.ok {
         app.ui.status = crate::i18n::fmt(tl!("Updated to Capishot {version}"), &[("version", &o.version)]);
         return;
@@ -752,6 +759,39 @@ mod tests {
         assert_eq!(app.ui.status, "Downloading Capishot 9.9.9: checksum mismatch");
         assert!(app.ui.status_error);
         assert!(app.ui.notices.iter().any(|n| n.title.contains("checksum mismatch")));
+    }
+
+    /// Downloaded because the user asked: closing the app installs it, whatever happens to the
+    /// notice (closed, it came back every frame; closing the app forgot the download).
+    #[test]
+    fn a_downloaded_update_installs_when_the_app_closes() {
+        let mut app = PhotocraftApp::new(photocraft_engine::Session::new(), crate::Services::default());
+        app.ui.notices.clear();
+        let plan = Plan { kind: Kind::Msi, source: "u.msi".into(), exe: "capishot.exe".into(), version: "9.9.9".into(), updates_dir: "updates".into() };
+        *READY.lock().unwrap() = Some(Ready { plan: plan.clone() });
+        tick(&mut app);
+        assert!(pending(), "not installed by a plain close");
+        assert_eq!(app.ui.notices.iter().filter(|n| n.tag.as_deref() == Some(READY_TAG)).count(), 1);
+        assert_eq!(crate::update_notice::button(&app), None, "the notice has the button");
+        app.ui.notices.clear();
+        tick(&mut app);
+        assert!(app.ui.notices.is_empty(), "the closed notice came back");
+        assert_eq!(crate::update_notice::button(&app).map(|b| b.1), Some(APPLY));
+        assert_eq!(take_pending(), Some(plan));
+        *READY.lock().unwrap() = None;
+    }
+
+    #[test]
+    fn an_update_windows_finishes_at_its_restart_says_so() {
+        let dir = tmp("reboot");
+        let newer = Outcome { version: "999.0.0".into(), ok: true, code: Some(3010), message: String::new() };
+        write_outcome(&dir, &newer);
+        let mut app = PhotocraftApp::new(photocraft_engine::Session::new(), crate::Services::default());
+        app.ui.notices.clear();
+        report(&mut app, &dir);
+        assert!(app.ui.notices.iter().any(|n| n.text(&n.title).contains("Restart Windows")), "{:?}", app.ui.status);
+        assert!(!app.ui.status.contains("Updated"), "said it is done");
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
