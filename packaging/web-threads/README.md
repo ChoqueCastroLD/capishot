@@ -183,6 +183,8 @@ Chromium in `CHROME`):
 - `e2e/save-handles.mjs`: `save_handles.js` alone in a real browser (no build needed): a write that
   fails, is cut short or isn't allowed never passes for a save nor leaves an empty file, and two
   pages with one name in two folders don't mix.
+- `e2e/save-after-reload.mjs`: a page recovered after a reload, with another of its name opened
+  since: Save asks for its file and never writes over the other. Over a minute (the autosave).
 - `e2e/embed-hidden-batch.mjs`: a host page prepares pages in hidden documents (`openDocument`/
   `newDocument` `{hidden}`, `batch`, `layer.putPixels {src}` from base64, a Blob, an ArrayBuffer and
   a URL, `layer.setPropsMany`) and copies a layer out with `layer.copyToDocument {fromDocument,
