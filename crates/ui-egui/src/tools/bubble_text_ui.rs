@@ -61,12 +61,17 @@ fn run(app: &mut PhotocraftApp, p: Value) {
     }
 }
 
-/// The clean on `doc` ended: the next bubble clicked there, unless it was cancelled.
-pub(crate) fn run_ended(app: &mut PhotocraftApp, doc: DocId, cancelled: bool) {
-    let here = app.session.active().is_some_and(|st| st.doc.id == doc);
-    if cancelled || !here {
-        app.bubble_clicks.retain(|(d, _)| *d != doc);
-    } else if let Some(at) = app.bubble_clicks.iter().position(|(d, _)| *d == doc)
+/// Every frame: the next bubble that waits on this page, once nothing runs on it. (Another page's
+/// wait until it is shown again.)
+pub(crate) fn tick(app: &mut PhotocraftApp) {
+    if app.bubble_clicks.is_empty() {
+        return;
+    }
+    let open: Vec<DocId> = app.session.documents().iter().map(|st| st.doc.id).collect();
+    app.bubble_clicks.retain(|(d, _)| open.contains(d));
+    let Some(doc) = app.session.active().map(|st| st.doc.id) else { return };
+    if app.session.job_on(doc).is_none()
+        && let Some(at) = app.bubble_clicks.iter().position(|(d, _)| *d == doc)
         && let Some((_, p)) = app.bubble_clicks.remove(at)
     {
         run(app, p);
@@ -92,8 +97,8 @@ fn refuse(app: &mut PhotocraftApp, e: &str) {
 }
 
 /// A click that ran as a background job (the browser threads build's worker pool) and was
-/// refused: the same notice as at once, and the next bubble. True when the event was the tool's
-/// refusal.
+/// refused: the same notice as at once. Cancelled (Esc), the ones waiting on its page go too. True
+/// when the event was the tool's refusal.
 pub fn on_job_event(app: &mut PhotocraftApp, e: &JobEvent) -> bool {
     if e.command != ID {
         return false;
@@ -101,12 +106,13 @@ pub fn on_job_event(app: &mut PhotocraftApp, e: &JobEvent) -> bool {
     match &e.outcome {
         JobOutcome::Failed(err) => {
             refuse(app, err);
-            if let Some(doc) = e.document {
-                run_ended(app, doc, false);
-            }
             true
         }
-        _ => false,
+        JobOutcome::Cancelled => {
+            app.bubble_clicks.retain(|(d, _)| Some(*d) != e.document);
+            false
+        }
+        JobOutcome::Done(_) => false,
     }
 }
 

@@ -154,6 +154,10 @@ pub fn parse_helper_args(args: &[OsString]) -> Option<Result<(Plan, u32), String
     Some(Ok((Plan { kind, source, exe, version, updates_dir }, pid)))
 }
 
+fn helper_copy(updates_dir: &Path) -> PathBuf {
+    updates_dir.join(format!("capishot-update-helper{}", std::env::consts::EXE_SUFFIX))
+}
+
 /// Starts the helper for `plan`, detached (it outlives this process).
 pub fn spawn_helper(plan: &Plan) -> std::io::Result<()> {
     let exe = std::env::current_exe()?;
@@ -161,7 +165,7 @@ pub fn spawn_helper(plan: &Plan) -> std::io::Result<()> {
     // the helper from a copy outside them. (Windows Installer finds an exe in use otherwise, and
     // puts the new one in place at the next restart of Windows, which its fast start-up skips.)
     std::fs::create_dir_all(&plan.updates_dir)?;
-    let helper = plan.updates_dir.join(format!("capishot-update-helper{}", std::env::consts::EXE_SUFFIX));
+    let helper = helper_copy(&plan.updates_dir);
     std::fs::copy(&exe, &helper)?;
     let mut cmd = std::process::Command::new(helper);
     cmd.args(helper_args(plan, std::process::id()));
@@ -559,6 +563,8 @@ pub fn report_last(app: &mut PhotocraftApp, portable: bool) {
 }
 
 fn report(app: &mut PhotocraftApp, dir: &Path) {
+    // The helper's copy of the app has done its work (still running, it goes at the next start).
+    let _ = std::fs::remove_file(helper_copy(dir));
     let Some(o) = take_outcome(dir) else { return };
     crate::telemetry::update_result(&o);
     if o.ok && crate::update_notice::is_newer(&o.version, photocraft_engine::build_info::VERSION) {
@@ -786,9 +792,11 @@ mod tests {
         let dir = tmp("reboot");
         let newer = Outcome { version: "999.0.0".into(), ok: true, code: Some(3010), message: String::new() };
         write_outcome(&dir, &newer);
+        std::fs::write(helper_copy(&dir), b"a copy of the app").unwrap();
         let mut app = PhotocraftApp::new(photocraft_engine::Session::new(), crate::Services::default());
         app.ui.notices.clear();
         report(&mut app, &dir);
+        assert!(!helper_copy(&dir).exists(), "150 MB left behind");
         assert!(app.ui.notices.iter().any(|n| n.text(&n.title).contains("Restart Windows")), "{:?}", app.ui.status);
         assert!(!app.ui.status.contains("Updated"), "said it is done");
         let _ = std::fs::remove_dir_all(dir);

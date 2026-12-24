@@ -1116,6 +1116,7 @@ pub(crate) fn tick_events(app: &mut PhotocraftApp, ctx: &egui::Context) -> Vec<J
         let _s = crate::perf_span::span("jobs.event");
         on_event(app, ctx, e);
     }
+    crate::tools::bubble_text_ui::tick(app);
     // A focused open tab that ended (or was cancelled elsewhere) gives way to the documents.
     if app.jobs.focus.is_some_and(|j| !app.jobs.opens.iter().any(|o| o.job == j)) {
         app.jobs.focus = app.jobs.opens.last().map(|o| o.job);
@@ -1343,11 +1344,6 @@ fn on_event(app: &mut PhotocraftApp, ctx: &egui::Context, e: JobEvent) {
     }
     if e.command == photocraft_engine::remove_ai_cmds::ID {
         crate::remove_ai_ui::run_ended(app, e.document, matches!(e.outcome, JobOutcome::Done(_)));
-    }
-    if e.command == photocraft_engine::bubble_text_cmds::ID
-        && let Some(doc) = e.document
-    {
-        crate::tools::bubble_text_ui::run_ended(app, doc, matches!(e.outcome, JobOutcome::Cancelled));
     }
     match e.outcome {
         JobOutcome::Done(v) if e.command == "brush.presets.importAbr" => {

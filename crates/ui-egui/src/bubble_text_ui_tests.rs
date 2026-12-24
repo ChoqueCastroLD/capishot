@@ -203,6 +203,28 @@ fn a_click_while_a_bubble_is_being_cleaned_waits_for_it() {
     assert_eq!((dark(&app), past(&app)), (0, before + 1));
     // The second one ran: there was no text left to find.
     assert!(app.ui.status_error, "{}", app.ui.status);
+    // One that waits on a page left meanwhile runs when it is back.
+    app.run("edit.undo", json!({})).unwrap();
+    click(&mut app);
+    click(&mut app);
+    app.run("file.new", json!({"width": 40, "height": 40})).unwrap();
+    for _ in 0..4000 {
+        crate::jobs_ui::tick(&mut app, &ctx);
+        if app.session.jobs().is_empty() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert_eq!(app.bubble_clicks.len(), 1, "another page is shown");
+    app.run("file.close", json!({})).unwrap();
+    for _ in 0..4000 {
+        crate::jobs_ui::tick(&mut app, &ctx);
+        if app.session.jobs().is_empty() && app.bubble_clicks.is_empty() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert_eq!((dark(&app), app.bubble_clicks.len()), (0, 0));
     // Cancelled (Esc), what waits goes too.
     app.run("edit.undo", json!({})).unwrap();
     click(&mut app);
