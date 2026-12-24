@@ -13,7 +13,6 @@ use crate::PhotocraftApp;
 use crate::state::{Tool, View};
 
 pub(super) mod ants;
-pub(crate) use ants::STEP as ANTS_STEP;
 pub mod artboard_ui;
 pub(crate) mod cam_preview;
 pub mod canvas_autoscroll;
@@ -353,7 +352,7 @@ fn paint_selection_outline(app: &mut PhotocraftApp, input: SelectionPaintInput<'
             if !(carried && crate::transform_tool::draw_selection(app, input.painter, &input.xf, input.doc.id, segs, time)) {
                 marching_ants_segments(input.painter, &shown, segs, time);
             }
-            ants::march(input.ctx);
+            ants::march(input.ctx, app.perf.ui_ms);
         }
     }
 }

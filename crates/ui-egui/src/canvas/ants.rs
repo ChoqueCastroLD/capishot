@@ -164,21 +164,25 @@ pub(crate) fn polyline(points: &[Pos2], closed: bool) -> impl Iterator<Item = (P
     points.windows(2).filter_map(|w| Some((*w.first()?, *w.get(1)?))).chain(back)
 }
 
-/// Seconds between two steps of the ants.
-pub(crate) const STEP: f64 = 0.1;
+/// Seconds to the ants' next step where building a frame takes `frame_ms`: ten steps a second, down
+/// to four on a computer where whole frames that often, for as long as there is a selection, keep it
+/// busy. (At four they still move less than half a dash's period a step, so the way they go shows.)
+fn step(frame_ms: f64) -> f64 {
+    (frame_ms * 0.0125).clamp(0.1, 0.25)
+}
 
-/// Keeps the ants marching: the frame of their next step. Not in a window behind others, where ten
-/// frames a second for a selection nobody was looking at kept a slow computer busy for hours.
-pub(crate) fn march(ctx: &egui::Context) {
+/// Keeps the ants marching: the frame of their next step. Not in a window behind others: nobody is
+/// looking, and it went on for hours.
+pub(crate) fn march(ctx: &egui::Context, frame_ms: f64) {
     if ctx.input(|i| i.focused) {
-        ctx.request_repaint_after(std::time::Duration::from_secs_f64(STEP));
+        ctx.request_repaint_after(std::time::Duration::from_secs_f64(step(frame_ms)));
     }
 }
 
 /// Draw animated ants along the polyline `points` (screen points), and keep them marching.
 pub(crate) fn draw_polyline(painter: &egui::Painter, points: &[Pos2], closed: bool) {
     let time = painter.ctx().input(|i| i.time);
-    march(painter.ctx());
+    march(painter.ctx(), 0.0);
     draw(painter, polyline(points, closed), time, false);
 }
 
@@ -209,6 +213,23 @@ mod tests {
     /// The black pixels of a rasterised mesh.
     fn black_pixels(q: &[[i64; 5]]) -> std::collections::BTreeSet<(i64, i64)> {
         q.iter().filter(|q| q[4] == 1).flat_map(|&[x0, y0, x1, y1, _]| (x0..x1).flat_map(move |x| (y0..y1).map(move |y| (x, y)))).collect()
+    }
+
+    #[test]
+    fn they_march_slower_on_a_slow_computer_and_not_behind_other_windows() {
+        assert_eq!((step(0.0), step(5.0), step(16.0), step(37.0)), (0.1, 0.1, 0.2, 0.25));
+        // The way they go shows: a step is less than half the pattern's period.
+        assert!(step(1e9) * SPEED < DASH as f64);
+        let ctx = egui::Context::default();
+        let wake = |focused: bool| {
+            let mut out = ctx.run_ui(egui::RawInput { focused, ..Default::default() }, |ui| march(ui.ctx(), 0.0));
+            for _ in 0..3 {
+                out = ctx.run_ui(egui::RawInput { focused, ..Default::default() }, |ui| march(ui.ctx(), 0.0));
+            }
+            out.viewport_output[&egui::ViewportId::ROOT].repaint_delay.as_secs_f64()
+        };
+        assert_eq!(wake(true), 0.1);
+        assert!(wake(false) > 60.0);
     }
 
     #[test]
