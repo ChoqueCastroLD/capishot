@@ -30,28 +30,41 @@ pub fn open(app: &mut PhotocraftApp, ctx: &egui::Context, url: &str) -> Value {
     json!({"url": url})
 }
 
-/// The guide and the projects as links, centred. Clicks route through [`open`] (the
-/// platform browser service) rather than `ui.hyperlink_to`, which uses the unreliable `ctx.open_url`.
+/// The guide and the projects as links, centred, as many to a row as fit (a phone's start screen
+/// takes two rows). Clicks route through [`open`] (the platform browser service) rather than
+/// `ui.hyperlink_to`, which uses the unreliable `ctx.open_url`.
 pub fn link_row(app: &mut PhotocraftApp, ui: &mut egui::Ui) {
     let t = crate::theme::Tokens::get(ui.ctx());
     let links = [(tl!("Quick Guide for Scans"), GUIDE), (tl!("GitHub"), GITHUB), (tl!("psd-compiler"), PSD_COMPILER), (tl!("Based on PhotoCraft"), UPSTREAM)];
     let font = egui::FontId::proportional(12.5);
     let sep = "  ·  ";
-    let width: f32 = links.iter().map(|(l, _)| ui.painter().layout_no_wrap((*l).into(), font.clone(), t.text).size().x).sum::<f32>()
-        + (links.len() - 1) as f32 * ui.painter().layout_no_wrap(sep.into(), font.clone(), t.text).size().x;
-    let mut clicked: Option<&str> = None;
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 0.0;
-        ui.add_space(((ui.available_width() - width) / 2.0).max(0.0));
-        for (i, (label, url)) in links.iter().enumerate() {
-            if i > 0 {
-                ui.label(egui::RichText::new(sep).font(font.clone()).color(t.text_faint));
+    let width_of = |text: &str| ui.painter().layout_no_wrap(text.into(), font.clone(), t.text).size().x;
+    let mut rows: Vec<(f32, Vec<(&str, &str)>)> = Vec::new();
+    for link in links {
+        let (gap, width) = (width_of(sep), width_of(link.0));
+        match rows.last_mut() {
+            Some((total, row)) if *total + gap + width <= ui.available_width() => {
+                *total += gap + width;
+                row.push(link);
             }
-            if ui.link(egui::RichText::new(*label).font(font.clone()).color(t.accent)).on_hover_text(*url).clicked() {
-                clicked = Some(url);
-            }
+            _ => rows.push((width, vec![link])),
         }
-    });
+    }
+    let mut clicked: Option<&str> = None;
+    for (width, row) in rows {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
+            ui.add_space(((ui.available_width() - width) / 2.0).max(0.0));
+            for (i, (label, url)) in row.into_iter().enumerate() {
+                if i > 0 {
+                    ui.label(egui::RichText::new(sep).font(font.clone()).color(t.text_faint));
+                }
+                if ui.link(egui::RichText::new(label).font(font.clone()).color(t.accent)).on_hover_text(url).clicked() {
+                    clicked = Some(url);
+                }
+            }
+        });
+    }
     if let Some(url) = clicked {
         open(app, ui.ctx(), url);
     }
@@ -85,6 +98,26 @@ mod tests {
         // The direct open() helper (start-page links) also uses it.
         open(&mut app, &ctx, PSD_COMPILER);
         assert_eq!(opened.lock().unwrap().last().map(String::as_str), Some(PSD_COMPILER));
+    }
+
+    /// On a phone's start screen none runs off the side.
+    #[test]
+    fn links_that_do_not_fit_in_a_row_go_to_the_next() {
+        use egui_kittest::kittest::Queryable as _;
+        let labels = ["Quick Guide for Scans", "GitHub", "psd-compiler", "Based on PhotoCraft"];
+        for (width, rows) in [(800.0, 1), (320.0, 2)] {
+            let app = PhotocraftApp::new(photocraft_engine::Session::new(), Default::default());
+            let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(width, 200.0)).build_ui_state(|ui, app| link_row(app, ui), app);
+            h.run();
+            let mut tops: Vec<i32> = Vec::new();
+            for label in labels {
+                let r = h.get_by_label(label).rect();
+                assert!(r.left() >= 0.0 && r.right() <= width, "{label}: {r:?} in {width}");
+                tops.push(r.top().round() as i32);
+            }
+            tops.dedup();
+            assert_eq!(tops.len(), rows, "{width}: {tops:?}");
+        }
     }
 
     #[test]
