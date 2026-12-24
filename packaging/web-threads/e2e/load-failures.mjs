@@ -8,6 +8,8 @@
 //    offers to try again.
 // 4. With ?split=sync (no waiting) the page's last-resort synchronous load fails: the toast with
 //    its reload button shows.
+// 5. The threads page's module is cut once: the same build loads the second time, not the
+//    single-threaded one.
 //
 //   CHROME=<chromium> node load-failures.mjs <url>
 import { chromium } from 'playwright-core';
@@ -81,6 +83,18 @@ const start = async (p, u) => {
   await p.waitForSelector('#photocraft_chunk_failed', { timeout: 30000 }).catch(() => {});
   const toast = await p.evaluate(() => document.getElementById('photocraft_chunk_failed')?.textContent || '');
   ok('a failed synchronous load shows the toast', toast.includes('No se pudo cargar una parte de Capishot'), toast);
+  await ctx.close();
+}
+
+if (!new URL(url).pathname.endsWith('/st/')) {
+  const ctx = await phone();
+  const p = await ctx.newPage();
+  let hits = 0;
+  await ctx.route(/\/photocraft_bg\.wasm\.gz/, (r) => (hits++ ? r.continue() : r.abort('connectionreset')));
+  await p.goto(url).catch(() => {});
+  await p.waitForFunction(() => self.photocraftThreads > 0 || self.capishotBoot?.build === 'st', null, { timeout: 300000 }).catch(() => {});
+  const got = await p.evaluate(() => ({ threads: self.photocraftThreads || 0, build: self.capishotBoot?.build }));
+  ok('a cut download loads the same build again', got.threads > 0 && got.build === 'threads' && hits === 2, `${JSON.stringify(got)} (module fetches: ${hits})`);
   await ctx.close();
 }
 

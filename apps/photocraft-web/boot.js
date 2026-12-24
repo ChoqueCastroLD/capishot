@@ -5,8 +5,9 @@
 // - Progress: the module's download, then "preparing" (compiling and instantiating) and
 //   "starting" (until the app removes #photocraft_loading). No time limits anywhere.
 // - A broken load says why: the stage, the error and the bytes loaded, in a "Details" toggle.
-// - The threads build failing at any stage goes to the single-threaded build; the
-//   single-threaded build retries once past the caches, then shows the reason with Reload.
+// - The threads build cut by the network loads once more; failing again, or at any other stage, it
+//   goes to the single-threaded build, which retries once past the caches (when nothing has yet),
+//   then shows the reason with Reload.
 // - Not enough memory for the module gets its own message ("close other tabs").
 // - A failed load is reported with one small beacon (`load_failed`, no WebAssembly needed) on
 //   Capishot's own hosts, unless the browser sends Do Not Track or Global Privacy Control.
@@ -143,7 +144,7 @@
     if (name === 'LinkError') return 'link';
     if (name === 'RuntimeError') return 'runtime';
     if (name === 'SecurityError' || /SharedArrayBuffer|shared memory|crossOriginIsolated|cross-origin isolated|blocked/i.test(msg)) return 'blocked';
-    if (/Failed to fetch|NetworkError|network error|Load failed|ERR_|aborted|didn't load|import/i.test(msg) || e === state.wasmFetchError) return 'network';
+    if (name === 'NetworkError' || /Failed to fetch|NetworkError|network error|Load failed|ERR_|aborted|didn't load|import/i.test(msg) || e === state.wasmFetchError) return 'network';
     return 'unknown';
   };
   const browserInfo = () => {
@@ -197,9 +198,18 @@
   };
 
   const reload = (bust) => {
+    if (!bust) { location.reload(); return; }
     const u = new URL(location.href);
-    if (bust) u.searchParams.set('r', Date.now().toString(36));
+    u.searchParams.set('r', Date.now().toString(36));
     location.replace(u.href);
+  };
+  // Whether the load has had its one automatic retry; it has from now on.
+  const retriedBefore = () => {
+    try {
+      const before = sessionStorage.getItem(RETRY) === '1';
+      sessionStorage.setItem(RETRY, '1');
+      return before;
+    } catch (x) { return true; }
   };
 
   const showFailure = (e, r, fromThreads) => {
@@ -247,6 +257,9 @@
     const r = report(e, 'failed', fromThreads);
     const fallback = build === 'threads' && self.capishotFallback;
     if (fallback) {
+      // The network cut it: again, with what did arrive in the cache. The other build is as big a
+      // download, and slower to work in.
+      if (r.err === 'network' && !retriedBefore()) { r.outcome = 'retried'; beacon(r); reload(false); return; }
       // The threads build failed: the single-threaded build, before any message.
       r.outcome = 'fell_back';
       beacon(r);
@@ -267,9 +280,7 @@
       if (!tried) { r.outcome = 'retried_low_memory'; beacon(r); reload(false); return; }
     }
     // One automatic retry past the caches (not for memory: the same device fails the same way).
-    let retried = true;
-    try { retried = sessionStorage.getItem(RETRY) === '1'; sessionStorage.setItem(RETRY, '1'); } catch (x) {}
-    if (!retried && r.err !== 'oom') { reload(true); return; }
+    if (r.err !== 'oom' && !retriedBefore()) { reload(true); return; }
     beacon(r);
     showFailure(e, r, fromThreads);
   };
