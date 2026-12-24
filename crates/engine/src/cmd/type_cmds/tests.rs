@@ -516,6 +516,37 @@ fn kerning_of(s: &Session, id: u64) -> Vec<(Kerning, f32)> {
 
 /// #8489: `type.edit {"text"}` changes only what differs, so the rest keeps its styles: an
 /// added character takes the style beside it, and a change inside one run stays in it.
+/// The pixels a file came with (another engine's, a font that isn't here) stay when a script sets
+/// the text the layer already has (Capikoma request 30: they moved up and shrank).
+#[test]
+fn editing_a_text_to_what_it_says_leaves_it_as_it_is() {
+    let mut s = Session::new();
+    s.execute("file.new", json!({"width": 300, "height": 200, "background": "white"})).unwrap();
+    let id = s.execute("type.create", json!({"text": "BZ", "x": 40, "y": 120, "size": 60})).unwrap()["layer"].clone();
+    s.execute("type.edit", json!({"layer": id, "transform": [0.45, 0, -0.1, 1.6, 90, 150]})).unwrap();
+    let layer = photocraft_doc::LayerId(id.as_u64().unwrap());
+    let of = |s: &Session| match &s.active().unwrap().doc.layer(layer).unwrap().content {
+        LayerContent::Text(t) => (t.cache.clone().unwrap(), t.transform),
+        other => panic!("{}", other.kind_name()),
+    };
+    s.edit("Opened from a file", |doc, _| {
+        let LayerContent::Text(t) = &mut doc.layer_mut(layer).unwrap().content else { panic!("type") };
+        let drawn = t.cache.as_ref().unwrap();
+        t.cache = Some(drawn.translated(7, 11, drawn.content_bounds()));
+        Ok(())
+    })
+    .unwrap();
+    let (before, steps) = (of(&s), s.active().unwrap().history.past_len());
+    let r = s.execute("type.edit", json!({"layer": id, "text": "BZ"})).unwrap();
+    assert_eq!(r["text"], "BZ");
+    assert!(of(&s) == before, "drawn again");
+    assert_eq!(s.active().unwrap().history.past_len(), steps, "a step that did nothing");
+    // Anything else asked for with it is an edit.
+    s.execute("type.edit", json!({"layer": id, "text": "BZ!"})).unwrap();
+    assert!(of(&s).0 != before.0);
+    assert_eq!(s.active().unwrap().history.past_len(), steps + 1);
+}
+
 #[test]
 fn edit_text_keeps_the_styles_of_unchanged_text() {
     // (characters, colour) per run.

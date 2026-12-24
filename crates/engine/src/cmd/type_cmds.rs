@@ -587,6 +587,15 @@ fn changed_span<'a>(old: &str, new: &'a str) -> (usize, usize, &'a str) {
     (prefix, old.len() - suffix, &new[prefix..new.len() - suffix])
 }
 
+/// Whether `p` asks type layer `id` for the text it has, and for nothing else. There is nothing to
+/// do then, and drawing it again could change it: a file's pixels may come from another engine, or
+/// from a font this computer doesn't have (a page's sound effects moved and shrank).
+fn has_this_text(s: &Session, id: photocraft_doc::LayerId, p: &Value) -> bool {
+    let only_text = p.as_object().is_some_and(|m| m.iter().all(|(k, v)| matches!(k.as_str(), "layer" | "text") || v.is_null()));
+    let asked = p.get("text").and_then(Value::as_str).filter(|_| only_text).map(norm_text);
+    asked.is_some_and(|asked| matches!(s.active().and_then(|d| d.doc.layer(id)).map(|l| &l.content), Some(LayerContent::Text(t)) if t.text == asked))
+}
+
 pub fn replace_text(t: &mut TextLayer, a: usize, b: usize, new: &str) {
     fn adjust<S: Clone + PartialEq>(runs: Vec<(usize, S)>, a: usize, b: usize, ins: usize, trailing_paragraph: bool) -> Vec<(usize, S)> {
         let mut out: Vec<(usize, S)> = Vec::new();
@@ -1323,6 +1332,9 @@ pub fn specs() -> Vec<CommandSpec> {
             journal: true,
             run: |s, p| {
                 let id = layer_id(s, p)?;
+                if has_this_text(s, id, p) {
+                    return info(s, &json!({ "layer": id.0 }));
+                }
                 let name = p.get("name").and_then(Value::as_str).map(str::to_string);
                 check_kerning(p).map_err(|m| bad("type.edit", m))?;
                 check_size_tracking(p).map_err(|m| bad("type.edit", m))?;
