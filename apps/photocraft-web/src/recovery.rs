@@ -637,7 +637,10 @@ impl Recovery {
                     me.0.borrow_mut().errors.push(format!("{key}: unreadable recovery checkpoint"));
                     continue;
                 };
-                let (name, path) = (info.document_name.clone(), info.original_path.clone());
+                // (A file lent to the visit before is out of reach: Save asks where, rather than
+                // download a copy of it.)
+                let path = info.original_path.clone().filter(|p| !crate::save_handles::is_key(p));
+                let name = info.document_name.clone();
                 let load_key = key.clone();
                 me.0.borrow_mut().recovered.push(Recoverable {
                     key,

@@ -83,6 +83,11 @@ pub async fn pick(suggested: &str) -> Picked {
     }
 }
 
+/// `path` is a key files are kept here under, on this visit or another.
+pub fn is_key(path: &str) -> bool {
+    path.contains(":/")
+}
+
 /// Saves to `path` write a file kept here.
 pub fn has(path: &str) -> bool {
     supported() && sh_has(path)
