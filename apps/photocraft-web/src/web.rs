@@ -1728,10 +1728,13 @@ impl eframe::App for WebShell {
             self.app.place_dropped_bytes(name, bytes);
         }
         for w in take_written() {
-            if let Err(e) = &w.result {
-                self.app.save_undone(&w.path);
-                photocraft_ui_egui::telemetry::with(|r| r.error("file.save", e));
-                photocraft_ui_egui::notices::error(&mut self.app, i18n::fmt(i18n::t("Couldn't write the file, downloaded it instead: {error}"), &[("error", e)]));
+            match &w.result {
+                Ok(()) => self.app.save_landed(&w.path),
+                Err(e) => {
+                    self.app.save_undone(&w.path);
+                    photocraft_ui_egui::telemetry::with(|r| r.error("file.save", e));
+                    photocraft_ui_egui::notices::error(&mut self.app, i18n::fmt(i18n::t("Couldn't write the file, downloaded it instead: {error}"), &[("error", e)]));
+                }
             }
             if let Some(s) = w.save {
                 crate::usage_stats::doc_saved_stats(&s.path, s.size, s.layers, w.result.as_ref().map(|_| ()), s.ms);

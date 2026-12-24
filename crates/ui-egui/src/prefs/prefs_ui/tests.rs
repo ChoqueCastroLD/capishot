@@ -2073,6 +2073,45 @@ fn unsaved_only_autosave_checkpoints_unsaved_work_and_a_save_removes_it() {
     assert_eq!(queued.lock().unwrap().len(), 2, "a new edit is");
 }
 
+/// A file the browser writes in place goes on being written after the save: the checkpoint stays
+/// until all of it is there. (Dropped at "Saved", a write that failed or a tab closed meanwhile left
+/// an empty PSD and nothing to recover.)
+#[test]
+fn a_save_the_browser_is_still_writing_keeps_its_checkpoint() {
+    let (mut app, queued, completed) = checkpoint_app();
+    let discarded: Arc<Mutex<Vec<u64>>> = Arc::default();
+    let d = discarded.clone();
+    app.services.discard_autosave = Some(Box::new(move |id, _| {
+        d.lock().unwrap().push(id);
+        Ok(())
+    }));
+    app.services.autosave_unsaved_only = true;
+    app.services.write_unconfirmed = true;
+    app.services.writes_in_place = Some(Box::new(|path| path == "1/01.psd"));
+    let ctx = egui::Context::default();
+    app.run("file.new", json!({"width": 8, "height": 8})).unwrap();
+    app.run("edit.fill", json!({"color": "#ff0000"})).unwrap();
+    autosave_now(&mut app);
+    tick(&mut app, &ctx);
+    let (id, revision) = app.session.active().map(|st| (st.doc.id, st.revision)).unwrap();
+    assert_eq!(queued.lock().unwrap().len(), 1);
+    complete(&completed, id, revision, Ok(()));
+    tick(&mut app, &ctx);
+    let save = |app: &mut PhotocraftApp| {
+        app.saved(id, revision, "1/01.psd", &[], false);
+        app.document_written(id, "1/01.psd", revision);
+    };
+    save(&mut app);
+    assert!(discarded.lock().unwrap().is_empty() && !app.session.active().unwrap().is_dirty());
+    // It failed: unsaved, and still recoverable.
+    app.save_undone("1/01.psd");
+    app.save_landed("1/01.psd");
+    assert!(discarded.lock().unwrap().is_empty() && app.session.active().unwrap().is_dirty());
+    save(&mut app);
+    app.save_landed("1/01.psd");
+    assert_eq!(*discarded.lock().unwrap(), [id.0]);
+}
+
 #[test]
 fn autosave_acknowledges_disk_completion_and_keeps_live_ram_fresh() {
     let (mut app, queued, completed) = checkpoint_app();

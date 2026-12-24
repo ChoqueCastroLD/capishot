@@ -630,7 +630,7 @@ impl PhotocraftApp {
         let revision = saved_revision_after_write(self.write_confirmed(&path), written, previous);
         self.saved(doc, revision, &path, &warnings, copy);
         if !copy {
-            crate::prefs_ui::document_written(self, doc, written);
+            self.document_written(doc, &path, written);
         }
         Ok(Some((path, warnings)))
     }
@@ -822,6 +822,22 @@ impl PhotocraftApp {
     /// `path` is a file the browser lets the page write, known by its name alone.
     fn lent(&self, path: &str) -> bool {
         self.services.write_unconfirmed && self.services.writes_in_place.as_ref().is_some_and(|f| f(path))
+    }
+
+    /// `doc` was saved to `path` at `revision`: crash recovery lets it go. Not yet where the
+    /// browser is still writing ([`Self::save_landed`]).
+    pub(crate) fn document_written(&mut self, doc: DocId, path: &str, revision: u64) {
+        if !self.lent(path) {
+            crate::prefs_ui::document_written(self, doc, revision);
+        }
+    }
+
+    /// The browser has written all of `path`.
+    pub fn save_landed(&mut self, path: &str) {
+        let saved = self.session.documents().iter().filter(|st| st.path.as_deref() == Some(path) && !st.is_dirty());
+        for (doc, revision) in saved.map(|st| (st.doc.id, st.revision)).collect::<Vec<_>>() {
+            crate::prefs_ui::document_written(self, doc, revision);
+        }
     }
 
     /// The write of `path`, reported as saved, failed after all (the browser's go on after the

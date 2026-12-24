@@ -1032,7 +1032,7 @@ fn finish_save(app: &mut PhotocraftApp, ctx: &egui::Context, save: SaveJob, labe
                 app.saved(save.doc, revision, &save.path, &warnings_of(&v), save.copy);
             }
             if !save.copy {
-                crate::prefs_ui::document_written(app, save.doc, save.revision);
+                app.document_written(save.doc, &save.path, save.revision);
             }
             if !save.copy {
                 crate::discard_ui::saved_document(app, ctx, save.doc);
