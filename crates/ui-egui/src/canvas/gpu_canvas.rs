@@ -2785,8 +2785,8 @@ fn min_gpu_budget(ram: u64) -> u64 {
 /// Why a full refresh whose layer pages don't fit [`memory_budget`] goes to the CPU compositor.
 pub const OVER_BUDGET: &str = "layers exceed the GPU memory budget; full refresh on the CPU";
 
-/// The canvas's GPU pipelines are still being built (WebGL): the CPU draws until then.
-pub const WARMING_UP: &str = "the GPU canvas is still getting ready; drawing on the CPU";
+/// The canvas's GPU pipelines are still being built: the CPU draws until then.
+pub const WARMING_UP: &str = photocraft_gpu::PIPELINES_AHEAD;
 
 #[cfg(not(target_arch = "wasm32"))]
 static PIPELINES_AHEAD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);

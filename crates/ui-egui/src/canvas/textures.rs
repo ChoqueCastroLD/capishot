@@ -728,7 +728,7 @@ fn ensure_gpu_once(app: &mut PhotocraftApp, idx: usize, visible: DRect, level: u
     }
     app.perf.record(r.kind, r.px, r.composite_ms, r.upload_ms);
     app.perf.last_refresh_level = r.level;
-    if r.kind == "full" {
+    if r.kind == "full" && r.fallback.as_deref() != Some(crate::gpu_canvas::WARMING_UP) {
         let reason = r.fallback.clone().map(crate::render_path::CpuReason::Unsupported);
         crate::notices::slow_cpu_refresh(app, id.0, r.composite_ms + r.upload_ms, reason.as_ref());
     }

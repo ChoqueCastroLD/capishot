@@ -352,7 +352,7 @@ impl<'a> DocCtx<'a> {
 
 /// Build the pass list for `doc`.
 pub fn plan(doc: &Document) -> Result<Plan<'_>, Unsupported> {
-    plan_moved(doc, None)
+    plan_moved(doc, None, true)
 }
 
 /// Whether a layer can be drawn moved from its unmoved pixels ([`plan_moved`]), without layer
@@ -372,8 +372,9 @@ pub fn movable_in_place(layer: &Layer) -> bool {
 
 /// [`plan`] with the layers in `moved` drawn at their offsets: their bounds (and the bounds of
 /// the groups around them) are planned where they show. Only [`movable_in_place`] layers can
-/// move this way; any other is refused (the caller draws a moved copy instead).
-pub fn plan_moved<'a>(doc: &'a Document, moved: Option<&'a Moved>) -> Result<Plan<'a>, Unsupported> {
+/// move this way; any other is refused (the caller draws a moved copy instead). `runs`: runs of
+/// plain layers in one pass each ([`Kernel::Layers`]).
+pub fn plan_moved<'a>(doc: &'a Document, moved: Option<&'a Moved>, runs: bool) -> Result<Plan<'a>, Unsupported> {
     if doc.mode == photocraft_color::ColorMode::Multichannel {
         return Err(Unsupported("Multichannel inks (printed on the CPU)".into()));
     }
@@ -396,7 +397,9 @@ pub fn plan_moved<'a>(doc: &'a Document, moved: Option<&'a Moved>) -> Result<Pla
     let mut plan = p.finish(root);
     if FUSE.load(std::sync::atomic::Ordering::Relaxed) {
         fuse_layer_blends(&mut plan);
-        fuse_layer_runs(&mut plan);
+        if runs {
+            fuse_layer_runs(&mut plan);
+        }
     }
     Ok(plan)
 }

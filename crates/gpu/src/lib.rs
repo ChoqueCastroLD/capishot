@@ -569,11 +569,34 @@ impl FxEntry {
     }
 }
 
+/// Why a render waits: a worker is still to build a pipeline it draws with ([`Prebuild`]).
+pub const PIPELINES_AHEAD: &str = "the GPU canvas is still getting ready; drawing on the CPU";
+
+type PipelineKey = (Kernel, wgpu::TextureFormat);
+
+/// One pipeline of a [`Kit`].
+#[derive(Clone)]
+enum Pipeline {
+    Built(wgpu::RenderPipeline),
+    /// The driver refused it (why). Never tried again: D3D12's shader compiler takes 0.3 to 9 s to
+    /// refuse one, and a render that asked again paid that on every edit.
+    Refused(String),
+    /// A worker's to build: a render that needs it draws on the CPU meanwhile.
+    Ahead,
+}
+
+#[derive(Default)]
+struct Pipelines {
+    by_key: HashMap<PipelineKey, Pipeline>,
+    /// [`Pipeline::Ahead`] ones a render asked for: the worker builds them next.
+    wanted: Vec<PipelineKey>,
+}
+
 /// Pipelines and layouts, shared by cheap clones (wgpu handles are reference counted).
 #[derive(Clone)]
 struct Kit {
     /// Built the first time a render needs them ([`Kit::pipeline`]), shared by the clones.
-    pipelines: Arc<std::sync::Mutex<HashMap<(Kernel, wgpu::TextureFormat), wgpu::RenderPipeline>>>,
+    pipelines: Arc<std::sync::Mutex<Pipelines>>,
     module: wgpu::ShaderModule,
     layout: wgpu::PipelineLayout,
     /// [`Kernel::Layers`]'s.
@@ -587,25 +610,41 @@ struct Kit {
 }
 
 /// Builds a compositor's pipelines ahead ([`Compositor::prebuild`]): they land in the cache the
-/// compositor reads, so its renders find them built.
+/// compositor reads, so its renders find them built. Until then a render that needs one is
+/// refused ([`PIPELINES_AHEAD`]) instead of building it on its own thread. Dropped before it is
+/// done, what is left goes back to the renders.
 pub struct Prebuild {
     kit: Kit,
-    acc_format: wgpu::TextureFormat,
+    keys: Vec<PipelineKey>,
 }
 
 impl Prebuild {
-    /// Build every kernel's pipeline not built yet: the compositing kernels for the accumulation
-    /// format, the effect-map kernels for both map formats. One a driver can't build is left for
-    /// the render that needs it (which then falls back as before). Returns how many are built.
-    pub fn run(&self, device: &wgpu::Device) -> usize {
-        let mut built = 0;
-        for k in Kernel::DRAWN {
-            let formats: &[wgpu::TextureFormat] = if k.is_map() { &[MAP32, MAP16] } else { std::slice::from_ref(&self.acc_format) };
-            for &f in formats {
-                built += usize::from(self.kit.pipeline(device, k, f).is_ok());
+    /// Build every pipeline not built yet, those a render is waiting for first. One a driver
+    /// can't build is remembered as such. Returns how many are built.
+    pub fn run(self, device: &wgpu::Device) -> usize {
+        while let Some(key) = self.next() {
+            let _ = self.kit.build(device, key);
+        }
+        self.keys.iter().filter(|k| matches!(self.kit.state(**k), Some(Pipeline::Built(_)))).count()
+    }
+
+    fn next(&self) -> Option<PipelineKey> {
+        let mut p = self.kit.lock();
+        let ahead = |p: &Pipelines, k: &PipelineKey| matches!(p.by_key.get(k), Some(Pipeline::Ahead));
+        while let Some(k) = p.wanted.pop() {
+            if ahead(&p, &k) {
+                return Some(k);
             }
         }
-        built
+        self.keys.iter().find(|k| ahead(&p, k)).copied()
+    }
+}
+
+impl Drop for Prebuild {
+    fn drop(&mut self) {
+        let mut p = self.kit.lock();
+        p.by_key.retain(|_, v| !matches!(v, Pipeline::Ahead));
+        p.wanted.clear();
     }
 }
 
@@ -624,15 +663,50 @@ struct MapDraw {
 }
 
 impl Kit {
+    fn lock(&self) -> std::sync::MutexGuard<'_, Pipelines> {
+        self.pipelines.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    fn state(&self, key: PipelineKey) -> Option<Pipeline> {
+        self.lock().by_key.get(&key).cloned()
+    }
+
+    /// Whether [`Kernel::Layers`] may be planned: not where the driver refused it, nor while a
+    /// worker is still to build it. Its layers are then drawn one pass each, with the same pixels.
+    fn fuses_layers(&self, format: wgpu::TextureFormat) -> bool {
+        !matches!(self.state((Kernel::Layers, format)), Some(Pipeline::Refused(_) | Pipeline::Ahead))
+    }
+
+    /// `Err` when a worker is still to build any of `keys`, which it then builds next.
+    fn ready(&self, keys: impl Iterator<Item = PipelineKey>) -> Result<(), Unsupported> {
+        let mut p = self.lock();
+        let missing: Vec<PipelineKey> = keys.filter(|k| matches!(p.by_key.get(k), Some(Pipeline::Ahead))).collect();
+        if missing.is_empty() {
+            return Ok(());
+        }
+        for k in missing {
+            if !p.wanted.contains(&k) {
+                p.wanted.push(k);
+            }
+        }
+        Err(Unsupported(PIPELINES_AHEAD.into()))
+    }
+
     /// The pipeline of kernel `k` drawing to `format`, built the first time a render needs it:
     /// building every kernel's (about fifty) when the compositor was made held the page for most
     /// of a second on a phone's first document (on WebGL each is a shader translation and a
     /// synchronous link), while a page uses a handful. A driver that can't build one is an
     /// `Err`, and the render falls back to the CPU compositor as before.
     fn pipeline(&self, device: &wgpu::Device, k: Kernel, format: wgpu::TextureFormat) -> Result<wgpu::RenderPipeline, Unsupported> {
-        if let Some(p) = self.pipelines.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(&(k, format)) {
-            return Ok(p.clone());
+        match self.state((k, format)) {
+            Some(Pipeline::Built(p)) => Ok(p),
+            Some(Pipeline::Refused(e)) => Err(Unsupported(e)),
+            Some(Pipeline::Ahead) => self.ready(std::iter::once((k, format))).and_then(|()| self.pipeline(device, k, format)),
+            None => self.build(device, (k, format)),
         }
+    }
+
+    fn build(&self, device: &wgpu::Device, (k, format): PipelineKey) -> Result<wgpu::RenderPipeline, Unsupported> {
         let entry = k.entry().ok_or_else(|| Unsupported(format!("kernel {k:?} draws nothing")))?;
         let (p, error) = first_error(device, || {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -652,11 +726,16 @@ impl Kit {
                 cache: None,
             })
         });
-        if let Some(e) = error {
-            return Err(Unsupported(format!("couldn't build the compositor's pipelines ({entry}): {e}")));
-        }
-        self.pipelines.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert((k, format), p.clone());
-        Ok(p)
+        let r = match error {
+            Some(e) => {
+                log::warn!("GPU compositor: the driver can't build {entry}: {e}");
+                Err(format!("couldn't build the compositor's pipelines ({entry}): {e}"))
+            }
+            None => Ok(p),
+        };
+        let slot = r.clone().map_or_else(Pipeline::Refused, Pipeline::Built);
+        self.lock().by_key.insert((k, format), slot);
+        r.map_err(Unsupported)
     }
 
     /// Record `draws` (each its own render pass) into `encoder`.
@@ -1064,12 +1143,23 @@ impl Compositor {
     /// on first use instead, a page's first layer effect or adjustment held its frame while the
     /// driver compiled the shader (D3D12: 0.3 to 2 s each on an integrated GPU).
     pub fn prebuild(&self) -> Prebuild {
-        Prebuild { kit: self.kit.clone(), acc_format: self.acc_format }
+        let mut keys: Vec<PipelineKey> = Kernel::DRAWN
+            .into_iter()
+            .flat_map(|k| if k.is_map() { vec![(k, MAP32), (k, MAP16)] } else { vec![(k, self.acc_format)] })
+            .collect();
+        // Last: by far the slowest to build on D3D12, and pages draw without it.
+        keys.sort_by_key(|k| k.0 == Kernel::Layers);
+        let mut p = self.kit.lock();
+        for k in &keys {
+            p.by_key.entry(*k).or_insert(Pipeline::Ahead);
+        }
+        drop(p);
+        Prebuild { kit: self.kit.clone(), keys }
     }
 
     /// How many pipelines are built (diagnostics and tests).
     pub fn pipelines_built(&self) -> usize {
-        self.kit.pipelines.lock().unwrap_or_else(std::sync::PoisonError::into_inner).len()
+        self.kit.lock().by_key.values().filter(|p| matches!(p, Pipeline::Built(_))).count()
     }
 
     /// Create a compositor whose accumulation/render-target format is `acc_format`. Pass
@@ -1316,14 +1406,20 @@ impl Compositor {
         let mut kernels: Vec<Kernel> = plan.passes.iter().flat_map(|p| std::iter::once(p.kernel).chain(p.members.iter().map(|m| m.kernel))).collect();
         kernels.sort_by_key(|k| *k as u32);
         kernels.dedup();
-        for k in kernels.into_iter().filter(|k| k.entry().is_some()) {
+        kernels.retain(|k| k.entry().is_some());
+        let maps = Kernel::DRAWN.into_iter().filter(|k| !plan.fx.is_empty() && k.is_map()).flat_map(|k| [(k, MAP32), (k, MAP16)]);
+        self.kit.ready(kernels.iter().map(|k| (*k, self.acc_format)).chain(maps))?;
+        for k in kernels {
             self.kit.pipeline(device, k, self.acc_format)?;
         }
         if !plan.fx.is_empty() && !self.maps_built {
             self.maps_built = true;
+            // One a worker already found out (a map drawn without its kernel would be wrong).
+            let refused = |k: Kernel| [MAP32, MAP16].iter().any(|f| matches!(self.kit.state((k, *f)), Some(Pipeline::Refused(_))));
+            self.effect_maps = !Kernel::DRAWN.into_iter().any(|k| k.is_map() && refused(k));
             // One kernel per target format tells whether the adapter can draw effect maps; the
             // others are built when an effect first runs them.
-            let probe = Kernel::DRAWN.iter().copied().find(|k| k.is_map());
+            let probe = Kernel::DRAWN.iter().copied().find(|k| k.is_map() && self.effect_maps);
             for format in [MAP32, MAP16] {
                 if let Some(k) = probe
                     && let Err(e) = self.kit.pipeline(device, k, format)
@@ -1566,7 +1662,7 @@ impl Compositor {
             let (moved, moved_masks) = self.moved_in_place(doc);
             let plan = {
                 let _s = span("gpu.plan");
-                plan::plan_moved(doc, Some(&moved))?
+                plan::plan_moved(doc, Some(&moved), self.kit.fuses_layers(self.acc_format))?
             };
             {
                 let _s = span("gpu.pipelines.build");
@@ -1858,7 +1954,7 @@ impl Compositor {
         let (moved, moved_masks) = self.moved_in_place(doc);
         let plan = {
             let _s = span("gpu.plan");
-            plan::plan_moved(doc, Some(&moved))?
+            plan::plan_moved(doc, Some(&moved), self.kit.fuses_layers(self.acc_format))?
         };
         {
             let _s = span("gpu.pipelines.build");
@@ -3445,6 +3541,9 @@ pub fn render_to_vec_lod(
     }
     Ok((out, stats))
 }
+
+#[cfg(test)]
+mod pipelines_tests;
 
 #[cfg(test)]
 mod tests {
