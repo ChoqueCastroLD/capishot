@@ -62,7 +62,9 @@ if [[ "$SKIP_BUILD" = 0 ]]; then
   if [[ -n "${CRAFT_FONTS_DIR:-}" ]]; then
     FONTS_ARGS=(-v "$CRAFT_FONTS_DIR:/fonts:ro" -e CRAFT_FONTS_DIR=/fonts)
   fi
-  docker run --rm -u "$(id -u):$(id -g)" \
+  # PHOTOCRAFT_DOCKER_ARGS: more arguments for the container (a shared server's CPU limit).
+  # shellcheck disable=SC2086
+  docker run --rm ${PHOTOCRAFT_DOCKER_ARGS:-} -u "$(id -u):$(id -g)" \
     -v "$ROOT:/src:ro" -v "$DOCKER/target:/target" -v "$DOCKER/rustup:/opt/rustup" -v "$DOCKER/cargo:/opt/cargo" \
     "${FONTS_ARGS[@]}" \
     -e CARGO_TARGET_DIR=/target -e HOME=/tmp -e CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-4}" \
