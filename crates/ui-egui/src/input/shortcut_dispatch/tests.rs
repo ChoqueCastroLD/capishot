@@ -311,10 +311,13 @@ fn a_disabled_shortcut_says_why() {
 #[test]
 fn a_disabled_shortcut_uses_the_command_id_translation() {
     let mut app = PhotocraftApp::new(photocraft_engine::Session::new(), Default::default());
+    app.run("file.new", json!({"width": 20, "height": 10})).unwrap();
     let cs = crate::i18n::Lang::from_code("cs").unwrap();
+    let id = "edit.purge.undo";
     crate::i18n::with_language(cs, || {
-        super::dispatch(&mut app, &egui::Context::default(), "select.all");
-        let shown = crate::i18n::tr_id(cs, "select.all", &super::label("select.all")).to_string();
+        super::dispatch(&mut app, &egui::Context::default(), id);
+        crate::refusal::tick(&mut app);
+        let shown = crate::i18n::tr_id(cs, id, &super::label(id)).to_string();
         assert!(app.ui.status.contains(&shown), "{}", app.ui.status);
         assert!(app.ui.status_error);
     });

@@ -430,7 +430,7 @@ pub fn disabled_reason(app: &PhotocraftApp, id: &str) -> String {
     )
 }
 
-fn label(id: &str) -> String {
+pub(crate) fn label(id: &str) -> String {
     crate::menu_catalog::CATALOG
         .iter()
         .find(|c| c.3 == id)
@@ -454,8 +454,8 @@ fn dispatch_as(app: &mut PhotocraftApp, ctx: &egui::Context, id: &str, last: boo
     let command_id = if action.is_some() { "actions.play" } else { id };
     let outcome = if !crate::menus::is_enabled(app, command_id) {
         let why = disabled_reason(app, command_id);
-        let template = "{label} is not available: {reason}";
-        app.ui.status = crate::i18n::fmt(tl!(template), &[("label", crate::i18n::tr_id(crate::i18n::current(), id, &label(id))), ("reason", tl!(&why))]);
+        // (`crate::refusal` puts it in words, as for the command's button or menu item.)
+        app.ui.status = photocraft_engine::EngineError::Disabled(id.to_string(), why.clone()).to_string();
         app.ui.status_error = true;
         Outcome::Disabled(why)
     } else if ctx.data(|d| d.get_temp::<bool>(dry_run_id())).unwrap_or(false) {

@@ -85,14 +85,14 @@ fn explain(app: &PhotocraftApp, raw: &str) -> Option<(String, Told)> {
             let show = fix("Show Layer", "layer.setProps", json!({"layers": hidden, "visible": true})).filter(|_| !hidden.is_empty());
             (named(tl!("The layer “{layer}” is hidden"), &st.doc.layer(id)?.name), show)
         }
-        _ if why.starts_with("active layer is ") => {
+        _ if why.starts_with("active layer is ") || why.starts_with("filters need a pixel layer") => {
             let l = st.and_then(|st| st.doc.layer(st.active_layer?))?;
             let text = if matches!(l.content, LayerContent::Group(_)) {
                 tl!("“{layer}” is a group, with no pixels of its own. Choose a layer inside it or make a new one")
             } else {
                 tl!("“{layer}” has no pixels to edit. Choose another layer or make a new one")
             };
-            (named(text, &l.name), fix("New Layer", "layer.new.layer", json!({})))
+            (named(text, &l.name), fix("New Layer", "layer.new.layer", json!({})).filter(|_| !why.starts_with("filters")))
         }
         _ if why.contains("; set \"sampleAllLayers\": true") => {
             (tl!("This layer has nothing here. Turn on Sample All Layers or choose the layer with the page").into(), None)
@@ -112,9 +112,10 @@ fn explain(app: &PhotocraftApp, raw: &str) -> Option<(String, Told)> {
             } else if let Some(job) = between(why, "“", "” is still running on this document") {
                 (fmt(tl!("{job} is still working on this page: wait for it to finish or cancel it (Esc)"), &[("job", t(job))]), None)
             } else {
-                // At least without the command's id.
-                let label = photocraft_engine::commands::find(command?)?.label;
-                return Some((fmt(tl!("{command} can't be used now ({why})"), &[("command", t(label)), ("why", t(why))]), Told::Quietly));
+                let id = command?;
+                let label = crate::shortcut_dispatch::label(id);
+                let label = crate::i18n::tr_id(crate::i18n::current(), id, &label);
+                return Some((fmt(tl!("{label} is not available: {reason}"), &[("label", label), ("reason", t(why))]), Told::Quietly));
             }
         }
     };
@@ -214,9 +215,11 @@ mod tests {
         // One nobody wrote a sentence for keeps its reason, not its id.
         app.ui.status = "command `layer.mergeDown` is not available right now: some reason".into();
         tick(&mut app);
-        assert!(app.ui.status.ends_with("can't be used now (some reason)") && !app.ui.status.contains('`'), "{}", app.ui.status);
+        assert_eq!(app.ui.status, "Merge Down is not available: some reason");
         // A key with nothing to do stops nobody: no notice for it.
-        assert_eq!(fail(&mut app, "select.deselect", json!({})), "Nothing is selected");
+        crate::shortcut_dispatch::dispatch(&mut app, &egui::Context::default(), "select.deselect");
+        tick(&mut app);
+        assert_eq!(app.ui.status, "Nothing is selected");
         app.run("file.close", json!({})).unwrap();
         assert_eq!(fail(&mut app, "layer.delete", json!({})), "Open an image first");
         assert!(app.ui.notices.is_empty(), "{:?}", app.ui.notices[0].title);

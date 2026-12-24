@@ -3821,7 +3821,7 @@ cameraRaw	Whites	Witten
 	Compile PSD…	PSD compileren…
 	Compile Folder…	Map compileren…
 	psd-compiler on GitHub	psd-compiler op GitHub
-	Based on PhotoCraft	Gebaseerd op Capishot
+	Based on PhotoCraft	Gebaseerd op PhotoCraft
 	psd-compiler	psd-compiler
 # File Info ▸ Camera Data (read-only EXIF fields; "Make" is the camera maker, not the verb).
 cameraData	Make	Merk

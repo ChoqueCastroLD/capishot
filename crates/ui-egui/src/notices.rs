@@ -50,6 +50,7 @@ pub struct Notice {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct NoticeAction {
     pub label: String,
+    /// A command, or a tool to pick (`tool:RemoveAi`).
     pub command: String,
     /// With params it runs at once; without, as from the menu (which may open its dialog).
     #[serde(default, skip_serializing_if = "serde_json::Value::is_null")]
@@ -287,11 +288,19 @@ fn expire(app: &mut PhotocraftApp, now: f64, hovered: bool, just_left: bool, aut
 
 /// The button `a` of notice `id` was pressed.
 pub(crate) fn act(app: &mut PhotocraftApp, ctx: &egui::Context, id: u64, a: NoticeAction) {
-    let r = if a.params.is_null() { crate::menus::invoke(app, ctx, &a.command, serde_json::json!({})) } else { app.run(&a.command, a.params) };
+    let r = if a.command.starts_with("tool:") {
+        crate::simple_ui::run_entry(app, ctx, &a.command);
+        Ok(serde_json::Value::Null)
+    } else if a.params.is_null() {
+        crate::menus::invoke(app, ctx, &a.command, serde_json::json!({}))
+    } else {
+        app.run(&a.command, a.params)
+    };
     match r {
         // What was in the way is out of it.
         Ok(_) => {
-            if app.ui.notices.iter().any(|n| n.id == id && n.tag.as_deref() == Some(crate::refusal::TAG)) {
+            let solved = [crate::refusal::TAG, crate::bubble_text_ui::NOTICE_TAG];
+            if app.ui.notices.iter().any(|n| n.id == id && n.tag.as_deref().is_some_and(|tag| solved.contains(&tag))) {
                 app.ui.notices.retain(|n| n.id != id);
                 app.ui.status.clear();
                 app.ui.status_error = false;

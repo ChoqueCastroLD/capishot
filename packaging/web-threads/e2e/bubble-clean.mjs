@@ -59,7 +59,8 @@ const button = async (label) => {
   return r && [(r[0] + r[2]) / 2, (r[1] + r[3]) / 2];
 };
 const touches = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], i) => ({ x, y, id: i })) });
-const tap = async ([x, y]) => { await touches('touchStart', [[x, y]]); await p.waitForTimeout(16); await touches('touchEnd', []); await p.waitForTimeout(900); };
+const idle = async () => { while (((await req('jobs.list')).jobs || []).some((j) => j.state === 'running')) await p.waitForTimeout(100); };
+const tap = async ([x, y]) => { await touches('touchStart', [[x, y]]); await p.waitForTimeout(16); await touches('touchEnd', []); await p.waitForTimeout(900); await idle(); };
 const history = async () => (await ex('document.inspect')).history || [];
 const doc = async () => ex('document.inspect');
 await shot('01-pagina-con-globos');

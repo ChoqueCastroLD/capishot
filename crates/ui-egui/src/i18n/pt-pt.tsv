@@ -2844,7 +2844,7 @@ fontWeight	Italic	Itálico
 	Compile PSD…	Compilar PSD…
 	Compile Folder…	Compilar pasta…
 	psd-compiler on GitHub	psd-compiler no GitHub
-	Based on PhotoCraft	Baseado no Capishot
+	Based on PhotoCraft	Baseado no PhotoCraft
 	psd-compiler	psd-compiler
 	Show canvas dots	Mostrar pontos da tela
 # Eraser: Erase to History; Magic Wand: Sample Size.
@@ -3767,6 +3767,14 @@ fontWeight	Italic	Itálico
 	Open an image first	Abra primeiro uma imagem
 	Nothing is selected	Nada está selecionado
 	The clipboard is empty	A área de transferência está vazia
+	not available in the current state	não se aplica neste momento
+	the active layer has no pixels	a camada ativa não tem pixels
+	the active layer is not a type layer	a camada ativa não é de texto
+	the document has no type layers	o documento não tem camadas de texto
+	the active layer is not a smart object	a camada ativa não é um objeto inteligente
+	the active layer has no layer mask	a camada ativa não tem máscara
+	no layer selected	nenhuma camada selecionada
+	the current tool has no brush tip	esta ferramenta não tem ponta de pincel
 	Choose a layer in the Layers panel first	Escolha primeiro uma camada no painel Camadas
 	This is the only layer, and a document needs at least one	Esta é a única camada, e um documento precisa de pelo menos uma
 	Select what to clean first	Selecione primeiro o que quer limpar
@@ -3776,7 +3784,6 @@ fontWeight	Italic	Itálico
 	“{layer}” has no pixels to edit. Choose another layer or make a new one	“{layer}” não tem píxeis para editar. Escolha outra camada ou crie uma nova
 	This stroke is outside the selection	Este traço está fora da seleção
 	This stroke covers nothing that can change	Este traço não cobre nada que possa mudar
-	{command} can't be used now ({why})	“{command}” não pode ser usado agora ({why})
 	Show Layer	Mostrar camada
 	There is no path yet	Ainda não há nenhum caminho
 	There is nothing to copy there on this layer	Não há nada para copiar ali nesta camada

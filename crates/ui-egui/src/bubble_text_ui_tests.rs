@@ -170,13 +170,21 @@ fn a_tap_in_a_bubble_on_a_phone_removes_its_text_in_one_step() {
 #[test]
 fn a_textured_bubble_is_refused_with_a_notice() {
     let dots = |x: i32, y: i32| if (x % 5 - 2).pow(2) + (y % 5 - 2).pow(2) <= 2 { 0.8 } else { 1.0 };
-    let mut h = phone(phone_app("es", dots));
+    let mut app = phone_app("es", dots);
+    app.session.set_inpainter(Some(std::sync::Arc::new(photocraft_ai_lama::service::FakeInpainter::default())));
+    let mut h = phone(app);
     let before = dark(h.state());
     let p = screen(&h, 400.0, 430.0);
     tap(&mut h, p);
     assert_eq!(dark(h.state()), before, "nothing changed");
     let n = h.state().ui.notices.iter().find(|n| n.tag.as_deref() == Some(crate::bubble_text_ui::NOTICE_TAG)).expect("a notice");
     assert_eq!(n.text(&n.title), "Este globo no tiene fondo liso; usa Quitar con IA");
+    // Its button picks that tool, and the notice goes.
+    let (id, a) = (n.id, n.actions[0].clone());
+    let ctx = h.ctx.clone();
+    crate::notices::act(h.state_mut(), &ctx, id, a);
+    assert_eq!(h.state().ui.tool, Tool::RemoveAi);
+    assert!(h.state().ui.notices.iter().all(|n| n.id != id));
 }
 
 /// Going from bubble to bubble faster than they are cleaned: every click counts, in order.

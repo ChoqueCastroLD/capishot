@@ -29,8 +29,6 @@ pub fn refusal(e: &str) -> &'static str {
         "No speech bubble here: tap inside one"
     } else if e.contains("noText") {
         "No text found in this bubble"
-    } else if e.contains("locked") {
-        "The layer is locked"
     } else {
         "Couldn't remove the text in this bubble"
     }
@@ -79,8 +77,8 @@ pub(crate) fn tick(app: &mut PhotocraftApp) {
 }
 
 fn refuse(app: &mut PhotocraftApp, e: &str) {
-    // Another job has the page: `crate::refusal` says which.
-    if e.contains("is still running") {
+    // Another job has the page, or the layer is locked: `crate::refusal` says which.
+    if e.contains("is still running") || e.contains("is locked") {
         app.ui.status = e.to_owned();
         app.ui.status_error = true;
         return;
@@ -91,8 +89,10 @@ fn refuse(app: &mut PhotocraftApp, e: &str) {
     // A notice too: on a phone the status line is hidden.
     app.ui.notices.retain(|n| n.tag.as_deref() != Some(NOTICE_TAG));
     let id = crate::notices::post(app, why, Vec::new(), true, None);
+    let with_ai = e.contains("notPlain") && app.session.inpainter().is_some();
     if let Some(n) = app.ui.notices.iter_mut().find(|n| n.id == id) {
         n.tag = Some(NOTICE_TAG.into());
+        n.actions = with_ai.then(|| crate::notices::NoticeAction { label: "Remove with AI".into(), command: "tool:RemoveAi".into(), ..Default::default() }).into_iter().collect();
     }
 }
 

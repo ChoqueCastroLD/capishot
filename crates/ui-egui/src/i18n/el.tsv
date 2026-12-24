@@ -3755,7 +3755,7 @@ fontWeight	Thin	Πολύ λεπτά
 	Compile PSD…	Μεταγλώττιση PSD…
 	Compile Folder…	Μεταγλώττιση φακέλου…
 	psd-compiler on GitHub	Το psd-compiler στο GitHub
-	Based on PhotoCraft	Βασισμένο στο Capishot
+	Based on PhotoCraft	Βασισμένο στο PhotoCraft
 	psd-compiler	psd-compiler
 # File Info ▸ Camera Data (read-only EXIF fields; "Make" is the camera maker, not the verb).
 cameraData	Make	Κατασκευαστής

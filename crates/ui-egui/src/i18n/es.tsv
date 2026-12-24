@@ -221,7 +221,7 @@
 	Tools…	Herramientas…
 	History Log…	Registro de historia…
 	File Handling…	Gestión de archivos…
-	Export…	Exportación…
+	Export…	Exportar…
 	Performance…	Rendimiento…
 	Scratch Disks…	Discos de memoria virtual…
 	Cursors…	Cursores…
@@ -1037,7 +1037,7 @@
 	Create Texture	Crear textura
 	Create Video Timeline	Crear línea de tiempo de vídeo
 	Create a new count group	Crear un grupo de recuento nuevo
-	Create a new document or open an existing file.	Cree un documento nuevo o abra un archivo existente.
+	Create a new document or open an existing file.	Crea un documento nuevo o abre un archivo existente.
 	Create a new group	Crear un grupo nuevo
 	Create a new layer	Crear una capa nueva
 	Create new action	Crear una acción nueva
@@ -1134,7 +1134,7 @@
 	Drag to move the active shape's path or the Work Path	Arrastre para mover el trazado de la forma activa o el trazado de trabajo
 	Click: select anchor · Drag: move anchor, handle or segment · {shift}-click: add · {alt}-click: whole subpath	Clic: seleccionar punto · Arrastrar: mover punto, manejador o segmento · {shift}-clic: añadir · {alt}-clic: subtrazado completo
 	Draw with the Pen tool (P) or make a work path from a selection.	Dibuje con la herramienta Pluma (P) o cree un trazado de trabajo a partir de una selección.
-	Drop an image or PSD anywhere to open it.	Suelte una imagen o un PSD en cualquier lugar para abrirlo.
+	Drop an image or PSD anywhere to open it.	Suelta una imagen o un PSD en cualquier lugar para abrirlo.
 	Native file drag-and-drop is unavailable	Arrastrar y soltar archivos de forma nativa no está disponible en Wayland
 	Native file drag-and-drop is not supported on Wayland yet. Use File › Open, or copy the image in your file manager and paste it with {paste}.	Arrastrar y soltar archivos de forma nativa aún no es compatible con Wayland. Use Archivo › Abrir, o copie la imagen en su gestor de archivos y péguela con {paste}.
 	To drop files, start Capishot under XWayland: `{command}`	Para soltar archivos, inicie Capishot con XWayland: `{command}`
@@ -1143,7 +1143,7 @@
 	Duplicate Layers…	Duplicar capas…
 	Duplicate style	Duplicar estilo
 	Edit Toolbar…	Editar barra de herramientas…
-	Use File › Open, or paste a copied image with {paste}.	Use Archivo › Abrir, o pegue una imagen copiada con {paste}.
+	Use File › Open, or paste a copied image with {paste}.	Usa Archivo › Abrir, o pega una imagen copiada con {paste}.
 	Edit in Quick Mask Mode  (Q)	Editar en modo de máscara rápida  (Q)
 	Edit in Standard Mode  (Q)	Editar en modo estándar  (Q)
 	Effects	Efectos
@@ -2766,7 +2766,7 @@ cameraData	Lens	Objetivo
 	Compile PSD…	Compilar PSD…
 	Compile Folder…	Compilar carpeta…
 	psd-compiler on GitHub	psd-compiler en GitHub
-	Based on PhotoCraft	Basado en Capishot
+	Based on PhotoCraft	Basado en PhotoCraft
 	psd-compiler	psd-compiler
 	Auto Center Preview	Centrar vista previa automáticamente
 	W x H x Resolution	An. x Al. x Resolución
@@ -2778,10 +2778,10 @@ cameraData	Lens	Objetivo
 	Perspective Crop Tool	Herramienta Recortar con perspectiva
 	Show Grid	Mostrar cuadrícula
 	Drag a box or click four corners · drag the corners onto the edges of a skewed shape · {commit} commits · Esc cancels	Arrastre un cuadro o haga clic en cuatro esquinas · arrastre las esquinas a los bordes de una forma inclinada · {commit} confirma · Esc cancela
-	Artboard Tool	Herramienta Lienzo
+	Artboard Tool	Herramienta Mesa de trabajo
 	Make Portrait	Hacer vertical
 	Make Landscape	Hacer horizontal
-	Add New Artboard	Añadir nuevo lienzo
+	Add New Artboard	Añadir nueva mesa de trabajo
 	Freeform Pen Tool	Herramienta Pluma de forma libre
 	Curvature Pen Tool	Herramienta Pluma de curvatura
 	Curve Fit:	Ajuste de curva:
@@ -4562,7 +4562,7 @@ layerLabel	No Color	Sin color
 	No custom shape "{name}": pick one in the options bar or Window › Shapes	No hay ninguna forma personalizada «{name}»: elija una en la barra de opciones o en Ventana › Formas
 	Saved a copy as {path}	Se guardó una copia como {path}
 	Exported contents to {path}	Se exportó el contenido a {path}
-	{label} is not available: {reason}	{label} no está disponible: {reason}
+	{label} is not available: {reason}	{label} no está disponible ({reason})
 	Saved {path}; image assets: {n} in {dir}	Se guardó {path}; recursos de imagen: {n} en {dir}
 	{message} (notes: {n}; {warning})	{message} (notas: {n}; {warning})
 	Preferences can't be saved	No se pueden guardar las preferencias
@@ -5669,6 +5669,14 @@ fontTab	Find More	Buscar más
 	Open an image first	Abre primero una imagen
 	Nothing is selected	No hay nada seleccionado
 	The clipboard is empty	El portapapeles está vacío
+	not available in the current state	no aplica en este momento
+	the active layer has no pixels	la capa activa no tiene píxeles
+	the active layer is not a type layer	la capa activa no es de texto
+	the document has no type layers	el documento no tiene capas de texto
+	the active layer is not a smart object	la capa activa no es un objeto inteligente
+	the active layer has no layer mask	la capa activa no tiene máscara
+	no layer selected	no hay ninguna capa seleccionada
+	the current tool has no brush tip	esta herramienta no tiene punta de pincel
 	Choose a layer in the Layers panel first	Elige primero una capa en el panel Capas
 	This is the only layer, and a document needs at least one	Es la única capa, y un documento necesita al menos una
 	Select what to clean first	Selecciona primero lo que quieres limpiar
@@ -5678,7 +5686,6 @@ fontTab	Find More	Buscar más
 	“{layer}” has no pixels to edit. Choose another layer or make a new one	«{layer}» no tiene píxeles que editar. Elige otra capa o crea una nueva
 	This stroke is outside the selection	Este trazo está fuera de la selección
 	This stroke covers nothing that can change	Este trazo no cubre nada que se pueda cambiar
-	{command} can't be used now ({why})	«{command}» no se puede usar ahora ({why})
 	Show Layer	Mostrar capa
 	There is no path yet	Todavía no hay ningún trazado
 	There is nothing to copy there on this layer	En esta capa no hay nada que copiar ahí

@@ -23,8 +23,10 @@ pub(super) fn start_screen(app: &mut PhotocraftApp, ui: &mut egui::Ui) {
     let recent_h = if recent.is_empty() { 0.0 } else { 34.0 + recent.len() as f32 * HOME_RECENT_ROW };
     // A tiling window manager can give the canvas less room than the card wants: shrink the card
     // to fit, and stack the buttons when they don't fit side by side.
-    let new_label = crate::shortcuts::command_label(app, "New document…", "file.new");
-    let open_label = crate::shortcuts::command_label(app, "Open…", "file.open");
+    // A phone has no keyboard to name keys for, nor a file to drop.
+    let touch = crate::touch_ui::active(app);
+    let label = |text: &str, command: &str| if touch { crate::i18n::t(text).to_string() } else { crate::shortcuts::command_label(app, text, command) };
+    let (new_label, open_label) = (label("New document…", "file.new"), label("Open…", "file.open"));
     let card_width = HOME_CARD_WIDTH.min(area.width());
     let button_width = HOME_BUTTON_WIDTH.max(crate::widgets::button_width(ui, &[&new_label, &open_label]));
     let side_by_side = 2.0 * button_width + HOME_BUTTON_GAP <= card_width;
@@ -66,15 +68,10 @@ pub(super) fn start_screen(app: &mut PhotocraftApp, ui: &mut egui::Ui) {
             if open_clicked {
                 let _ = app.open_dialog_file();
             }
-            ui.add_space(22.0);
-            ui.horizontal(|ui| {
-                let msg = start_screen_drop_hint(app);
-                let g = ui.painter().layout_no_wrap(msg.to_string(), egui::FontId::proportional(12.5), t.text_faint);
-                ui.add_space(((card.width() - g.size().x - 24.0) / 2.0).max(0.0));
-                let (r, _) = ui.allocate_exact_size(egui::vec2(18.0, 18.0), Sense::hover());
-                crate::icons::paint(ui, r, "image", 15.0, t.text_faint);
-                ui.label(egui::RichText::new(msg).color(t.text_faint));
-            });
+            if !touch {
+                ui.add_space(22.0);
+                drop_hint(app, ui, card.width());
+            }
             if !recent.is_empty() {
                 ui.add_space(22.0);
                 home_recent(app, ui, &recent);
@@ -82,6 +79,19 @@ pub(super) fn start_screen(app: &mut PhotocraftApp, ui: &mut egui::Ui) {
             ui.add_space(26.0);
             crate::links::link_row(app, ui);
         });
+    });
+}
+
+/// The hint that a file can be dropped, centred in the card, `width` wide.
+fn drop_hint(app: &PhotocraftApp, ui: &mut egui::Ui, width: f32) {
+    let t = crate::theme::Tokens::get(ui.ctx());
+    ui.horizontal(|ui| {
+        let msg = start_screen_drop_hint(app);
+        let g = ui.painter().layout_no_wrap(msg.to_string(), egui::FontId::proportional(12.5), t.text_faint);
+        ui.add_space(((width - g.size().x - 24.0) / 2.0).max(0.0));
+        let (r, _) = ui.allocate_exact_size(egui::vec2(18.0, 18.0), Sense::hover());
+        crate::icons::paint(ui, r, "image", 15.0, t.text_faint);
+        ui.label(egui::RichText::new(msg).color(t.text_faint));
     });
 }
 
