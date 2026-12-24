@@ -203,7 +203,8 @@ mod tests {
         // Darkness (1 - luma) along x = 50 (light end) and x = 200 (heavy end), and the painted
         // half-width there.
         let mut dark = |x: i32, y: i32| -> f64 {
-            let px: Value = app.session.execute("document.pixel", json!({"x": x, "y": y})).unwrap();
+            // (The app's own `run`: it lands the stroke, rendered on a worker, first.)
+            let px: Value = app.run("document.pixel", json!({"x": x, "y": y})).unwrap();
             1.0 - px[0].as_f64().unwrap()
         };
         let (light, heavy) = (dark(50, 40), dark(200, 40));

@@ -71,6 +71,11 @@ pub fn models_dir() -> Option<PathBuf> {
     data.dir.as_deref().map(|dir| photocraft_ai::cache::models_dir(dir, data.mode == Mode::Platform, |k| std::env::var_os(k)))
 }
 
+#[cfg(not(feature = "ai"))]
+pub fn models_dir() -> Option<PathBuf> {
+    None
+}
+
 /// The crash-recovery folder's name.
 const RECOVERY: &str = "Recovery";
 
