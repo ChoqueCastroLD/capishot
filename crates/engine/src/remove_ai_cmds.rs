@@ -64,6 +64,7 @@ pub fn model_state(s: &Session) -> Option<photocraft_ai_lama::service::ModelStat
 
 fn remove_ai(s: &mut Session, p: &Value) -> Result<Value> {
     use crate::ai_inpaint_cmds::Output;
+    let p = &*crate::clean_target::resolve(s, p);
     let output = Output::parse(p, Output::Current)?;
     let mut q = run_params(s, p)?;
     // The page stays the active layer: the next clean reads it.
@@ -92,7 +93,7 @@ fn enabled(s: &Session) -> std::result::Result<(), String> {
     if s.inpainter().is_none() {
         return Err(crate::ai_inpaint_cmds::UNAVAILABLE.into());
     }
-    crate::edit_menu_cmds::pixel_layer(s).map(|_| ())
+    crate::clean_target::or_page(s, crate::edit_menu_cmds::pixel_layer(s).map(|_| ()))
 }
 
 pub fn specs() -> Vec<CommandSpec> {
@@ -101,7 +102,7 @@ pub fn specs() -> Vec<CommandSpec> {
         label: LABEL,
         menu: &[],
         shortcut: None,
-        params: r#"{"strokes"?: [[[x,y,pressure?],…] or {"points", "size"?, "hardness"?, "spacing"?, "erase"?: bool},…] or "points"?: [[x,y],…] (what was painted, with "size": px, as paint.remove; a stroke around an object removes what it encloses; a whole mask at once: its strokes in order, "erase" ones taking theirs back out), else the selection, "sampleAllLayers"?: bool, "layer"?: id, "maxSide"?: 0 (default: full resolution, a hole larger than 512 px split into overlapping tiles feathered at their seams) or 64..2048, multiple of 8 (larger crops downscaled to it, as before), "allowDownload"?: bool (fetch Manga LaMa, about 100 MB, when it isn't on this device), "output"?: "current" (default, into the layer) | "new" (each clean on a new layer above, only what was generated) | "single" (one layer above for all the cleans), "layerName"?: str (what those layers are called), "byBlocks"?: bool (a run for each block of the selection)} -> {"damage"|"region", "device", "model", "lite", "cpu", "fellBack", "ms", …}. Erases it and fills it as edit.inpaintAi fills a selection, with fixed options (Manga LaMa at best quality, or MI-GAN on a device with 2 GB of memory or less, its default working side and margin, at full resolution; model, quality, device, margin, threads and keepLoaded params are ignored), on the target layer, as one undo step ("Remove with AI"). A background job; the GPU's failure retries on the CPU."#,
+        params: r#"{"strokes"?: [[[x,y,pressure?],…] or {"points", "size"?, "hardness"?, "spacing"?, "erase"?: bool},…] or "points"?: [[x,y],…] (what was painted, with "size": px, as paint.remove; a stroke around an object removes what it encloses; a whole mask at once: its strokes in order, "erase" ones taking theirs back out), else the selection, "sampleAllLayers"?: bool, "layer"?: id (default: the active one, or the page under it when that holds no pixels: a text, a group), "maxSide"?: 0 (default: full resolution, a hole larger than 512 px split into overlapping tiles feathered at their seams) or 64..2048, multiple of 8 (larger crops downscaled to it, as before), "allowDownload"?: bool (fetch Manga LaMa, about 100 MB, when it isn't on this device), "output"?: "current" (default, into the layer) | "new" (each clean on a new layer above, only what was generated) | "single" (one layer above for all the cleans), "layerName"?: str (what those layers are called), "byBlocks"?: bool (a run for each block of the selection)} -> {"damage"|"region", "device", "model", "lite", "cpu", "fellBack", "ms", …}. Erases it and fills it as edit.inpaintAi fills a selection, with fixed options (Manga LaMa at best quality, or MI-GAN on a device with 2 GB of memory or less, its default working side and margin, at full resolution; model, quality, device, margin, threads and keepLoaded params are ignored), on the target layer, as one undo step ("Remove with AI"). A background job; the GPU's failure retries on the CPU."#,
         enabled,
         run: remove_ai,
         journal: true,

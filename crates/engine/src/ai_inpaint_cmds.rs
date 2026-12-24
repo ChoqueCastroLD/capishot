@@ -565,7 +565,7 @@ fn enabled(s: &Session) -> std::result::Result<(), String> {
     if s.inpainter.is_none() {
         return Err(UNAVAILABLE.into());
     }
-    crate::edit_menu_cmds::pixel_layer(s)?;
+    crate::clean_target::or_page(s, crate::edit_menu_cmds::pixel_layer(s).map(|_| ()))?;
     let d = s.active().ok_or("no document open")?;
     if d.doc.selection.as_ref().is_none_or(|m| m.content_bounds().is_empty()) {
         return Err("select the text or object to clean".into());
@@ -782,6 +782,7 @@ struct Cleaned<O = AiOptions> {
 
 /// [`inpaint_ai`] as one undo step named `label` (Remove with AI on a selection).
 pub(crate) fn inpaint_ai_labelled(s: &mut Session, p: &Value, label: &'static str) -> Result<Value> {
+    let p = &*crate::clean_target::resolve(s, p);
     let head = plan(s, p)?;
     let svc = ready_inpainter(s, &head.opts)?;
     let device = svc.device();

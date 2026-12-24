@@ -159,7 +159,8 @@ fn plan(s: &Session, p: &Value, ink: bool) -> Result<Plan> {
     let margin = if ink { sampling_margin(area).max(AI_CONTEXT) } else { sampling_margin(area) };
     let window = area.inflate(margin.min(MAX_MARGIN)).intersect(&canvas);
     let close_loops = flag(p, "closeLoops", true);
-    let all_layers = flag(p, "sampleAllLayers", false) && targets_pixels(p);
+    let on_blank = || id.is_some_and(|id| crate::clean_target::blank_over_page(&d.doc, id, window));
+    let all_layers = targets_pixels(p) && (flag(p, "sampleAllLayers", false) || on_blank());
     // A mask or channel has no "above": the fill goes where the stroke went.
     let new_layer = flag(p, "newLayer", false) && targets_pixels(p);
     let ai = if flag(p, "ai", false) {
@@ -837,6 +838,7 @@ pub(crate) fn remove_ink_labelled(s: &mut Session, p: &Value, label: &'static st
 }
 
 fn run_labelled(s: &mut Session, p: &Value, label: &'static str, ink: bool) -> Result<Value> {
+    let p = &*crate::clean_target::resolve(s, p);
     let mut plan = plan(s, p, ink)?;
     let d = s.active().ok_or(EngineError::NoDocument)?;
     let doc = d.doc.clone();
