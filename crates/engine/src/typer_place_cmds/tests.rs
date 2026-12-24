@@ -249,6 +249,27 @@ fn align_finds_the_bubble_left_of_the_text() {
     assert!(e.contains("noBubble"), "{e}");
 }
 
+/// TypeR's spot is left of the text, outside its bubble when the text runs over that edge: Align
+/// said there was no bubble, just when it was needed most.
+#[test]
+fn align_finds_the_bubble_of_a_text_that_runs_over_its_edge() {
+    let mut s = session(&[B1, B2]);
+    // Half out to the left, and wider than the bubble on both sides.
+    let half = new_type(&mut s, "Too far left", B1.cx - B1.rx - 28.0, B1.cy + 6.0, None);
+    let wide = new_type(&mut s, "Wider than the bubble it is in", B2.cx - B2.rx - 25.0, B2.cy + 40.0, None);
+    for (id, b) in [(half, B1), (wide, B2)] {
+        let ink = support::layer_ink(&s.active().unwrap().doc, LayerId(id)).unwrap();
+        assert!(ink.x - 5.0 < b.cx - b.rx, "layer {id} starts at {}, inside its bubble", ink.x);
+        s.execute("typer.align", json!({"layers": [id]})).unwrap();
+        let c = ink_center(&s, id);
+        assert!(near(c, (b.cx, b.cy), 1.0), "layer {id}: {c:?} vs {:?}", (b.cx, b.cy));
+    }
+    // Over the art beside a bubble it stays where it is, and says so.
+    let out = new_type(&mut s, "BANG", B2.cx - 20.0, B2.cy + B2.ry + 60.0, None);
+    let e = s.execute("typer.align", json!({"layers": [out]})).unwrap_err().to_string();
+    assert!(e.contains("noBubble"), "{e}");
+}
+
 #[test]
 fn align_can_resize_the_box_to_the_bubble() {
     let mut s = session(&[B2]);

@@ -492,6 +492,17 @@ pub fn seed_left_of(ink: &Rect) -> (i32, i32) {
     (x.floor().clamp(0.0, f64::from(i32::MAX)) as i32, y.floor().clamp(0.0, f64::from(i32::MAX)) as i32)
 }
 
+/// The middle of the ink box `ink` and the spots 5 px off its other sides, where the bubble of a
+/// text that runs over its left edge still is.
+pub fn seeds_around(ink: &Rect) -> [(i32, i32); 4] {
+    let (cx, cy) = ink.center();
+    let at = |x: f64, y: f64| {
+        let px = |v: f64| v.floor().clamp(0.0, f64::from(i32::MAX)) as i32;
+        (px(x), px(y))
+    };
+    [at(cx, cy), at(cx, ink.y - 5.0), at(cx, ink.y + ink.height + 5.0), at(ink.x + ink.width + 5.0, cy)]
+}
+
 /// The text area the "no bubble" rule compares against: the ink box, but at least a square of
 /// four em. TypeR compares with the ink box alone, which rejects a short word ("NO!") in a large
 /// bubble; four em keeps that while a region the size of the page is still refused.

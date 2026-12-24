@@ -352,7 +352,7 @@ pub fn typer_error(cmd: &str, code: &str) -> EngineError {
         "noTextLayer" => "noTextLayer: select a type layer",
         "noText" => "noText: there is no current line; load a script or pass \"text\"",
         "sizeSource" => "sizeSource: keep size needs an active type layer to take the size from",
-        "noBubble" => "noBubble: no bubble around the text (the region found is far larger than the text)",
+        "noBubble" => "noBubble: no bubble around the text",
         other => other,
     };
     EngineError::BadParams { cmd: cmd.into(), msg: msg.into() }
@@ -749,6 +749,25 @@ pub fn bubble_for_ink(page: &PageImage, ink: &Rect, size_px: f64, tolerance: f32
 /// within reach of a side of the window inside the page (it may go on past it, and the outline
 /// is probed 3 px out), so only the whole page can say. Otherwise the same answer as on the page.
 fn bubble_for_ink_in(page: &PageImage, whole: Rect, ink: &Rect, size_px: f64, tolerance: f32) -> Option<std::result::Result<bubble::Opened, &'static str>> {
+    let left = bubble_left_of(page, whole, ink, size_px, tolerance);
+    if matches!(left, Some(Ok(_))) {
+        return left;
+    }
+    // Text wider than its bubble, or half out of it, has TypeR's spot outside. The page image has
+    // no type layers, so the bubble shows under the text's middle too.
+    let area = bubble::text_area(ink, size_px);
+    let other = bubble::seeds_around(ink).into_iter().find_map(|seed| {
+        let (mask, outline) = bubble::wand_bubble_limited(&page.img, page.area, seed, tolerance, Some(ink.center()), area).ok()?;
+        if page.rect() != whole && reaches_window_side(&mask, page.area, whole) {
+            return None;
+        }
+        judged(page, whole, ink, size_px, seed, &mask, outline).ok()
+    });
+    other.map(Ok).or(left)
+}
+
+/// The bubble from TypeR's own spot, left of the text.
+fn bubble_left_of(page: &PageImage, whole: Rect, ink: &Rect, size_px: f64, tolerance: f32) -> Option<std::result::Result<bubble::Opened, &'static str>> {
     let seed = bubble::seed_left_of(ink);
     // The lobe of a double bubble that holds the text, judged with its outline (WP4).
     let Some((mask, outline)) = bubble::wand(&page.img, page.area, seed, tolerance).map(|m| {
@@ -762,12 +781,13 @@ fn bubble_for_ink_in(page: &PageImage, whole: Rect, ink: &Rect, size_px: f64, to
         return None;
     }
     let mask = photocraft_typer::pagedetect::lobe_at(&mask, ink.center().0, ink.center().1).unwrap_or(mask);
-    let Some(o) = bubble::opened_bounds(&mask) else { return Some(Err("noSelection")) };
+    Some(judged(page, whole, ink, size_px, seed, &mask, outline))
+}
+
+fn judged(page: &PageImage, whole: Rect, ink: &Rect, size_px: f64, seed: (i32, i32), mask: &Mask, outline: f64) -> std::result::Result<bubble::Opened, &'static str> {
+    let o = bubble::opened_bounds(mask).ok_or("noSelection")?;
     let judge = bubble::Judge { text: Some((ink, size_px)), seed: bubble::pixel(&page.img, page.area, seed), page: Some(whole), outline: Some(outline) };
-    Some(match judge.verdict(&o) {
-        None => Ok(o),
-        Some(why) => Err(why),
-    })
+    judge.verdict(&o).map_or(Ok(o), Err)
 }
 
 /// Whether `mask` comes within the outline probe's reach (3 px) of a side of `win` that is inside

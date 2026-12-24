@@ -556,7 +556,8 @@ fn align(s: &mut Session, p: &Value) -> Result<Value> {
                     page = Some(support::page_near(s, &ALIGN_WINDOWS)?);
                 }
                 match &mut page {
-                    Some(pg) => support::bubble_near_ink(pg, &ALIGN_WINDOWS, &ink, support::layer_size_px(&doc, *id), tolerance).map_err(str::to_string),
+                    // (Whatever was wrong with the areas found: nothing is selected here to be too small.)
+                    Some(pg) => support::bubble_near_ink(pg, &ALIGN_WINDOWS, &ink, support::layer_size_px(&doc, *id), tolerance).map_err(|_| "noBubble".into()),
                     None => Err("noSelection".into()),
                 }
             }

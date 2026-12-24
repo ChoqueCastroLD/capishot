@@ -6,6 +6,13 @@ Every change to the stable API is listed here with the commit to pin. Breaking c
 may change in any commit; their changes are listed under **Experimental**. A change to the
 `[patch]` pins (README.md) is listed too: copy the blocks again when you move the pin.
 
+## API_VERSION 1, changes (Align for a text that runs over its bubble)
+
+- `typer.align` without a selection looks for the bubble under the text's middle and beside its
+  other sides too, not only left of it: a text wider than its bubble, or half out of it, is centred
+  instead of refused. Where there is no bubble the error is always `noBubble` (it could be
+  `smallSelection` or `noSelection`, with nothing selected).
+
 ## API_VERSION 1, additions (a whole page or one still filling in; Capikoma requests 29 and 30)
 
 - `view::ViewOutput::complete` and `view::TileOutput::complete`: the document is drawn wherever the
