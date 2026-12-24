@@ -89,7 +89,17 @@ pub struct NativeUpscaler {
     base_url: Option<String>,
     choice: DeviceChoice,
     inner: Mutex<Inner>,
+    seen: Mutex<Seen>,
     faults: Faults,
+}
+
+/// What [`Inner`] last said of the device.
+#[derive(Clone, Default)]
+struct Seen {
+    device: String,
+    last_device: String,
+    /// The runtime came up: on a GPU?
+    gpu: Option<bool>,
 }
 
 #[derive(Default)]
@@ -112,9 +122,24 @@ struct Inner {
 }
 
 impl NativeUpscaler {
+    /// The device, without waiting: a run holds [`Inner`] until it ends (minutes), and the window
+    /// asks on every frame of the upscale dialog.
+    fn seen(&self) -> Seen {
+        let inner = match self.inner.try_lock() {
+            Ok(inner) => Some(inner),
+            Err(std::sync::TryLockError::Poisoned(p)) => Some(p.into_inner()),
+            Err(std::sync::TryLockError::WouldBlock) => None,
+        };
+        let mut seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(i) = inner {
+            *seen = Seen { device: i.device.clone(), last_device: i.last_device.clone(), gpu: i.rt.as_ref().map(|rt| rt.accel() == crate::runtime::Accel::Gpu) };
+        }
+        seen.clone()
+    }
+
     /// `base_url`: where weight files are downloaded from (`None`: only cached files run).
     pub fn new(cache: DiskCache, base_url: Option<String>, choice: DeviceChoice) -> Self {
-        Self { cache, base_url, choice, inner: Mutex::new(Inner::default()), faults: Faults::default() }
+        Self { cache, base_url, choice, inner: Mutex::new(Inner::default()), seen: Mutex::default(), faults: Faults::default() }
     }
 
     /// Makes the backends fail as `faults` says (tests).
@@ -462,23 +487,23 @@ impl Upscaler for NativeUpscaler {
     }
 
     fn device(&self) -> String {
-        let inner = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
-        if inner.last_device.is_empty() { inner.device.clone() } else { inner.last_device.clone() }
+        let seen = self.seen();
+        if seen.last_device.is_empty() { seen.device } else { seen.last_device }
     }
 
     fn profile(&self) -> crate::profile::DeviceProfile {
         use crate::profile::{DeviceProfile, GpuClass};
-        let inner = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
+        let seen = self.seen();
         // Known once the runtime came up (bringing a GPU up just to ask would cost seconds).
-        let gpu = match (&inner.rt, self.choice) {
+        let gpu = match (seen.gpu, self.choice) {
             (_, DeviceChoice::Cpu) => GpuClass::None,
-            (Some(rt), _) if rt.accel() == crate::runtime::Accel::Gpu => GpuClass::Integrated,
-            (Some(_), _) => GpuClass::None,
+            (Some(true), _) => GpuClass::Integrated,
+            (Some(false), _) => GpuClass::None,
             (None, _) => GpuClass::Unknown,
         };
         DeviceProfile {
             gpu,
-            gpu_name: if gpu == GpuClass::Integrated { inner.device.clone() } else { String::new() },
+            gpu_name: if gpu == GpuClass::Integrated { seen.device } else { String::new() },
             memory_gb: None,
             cores: std::thread::available_parallelism().ok().map(|n| n.get()),
             mobile: false,

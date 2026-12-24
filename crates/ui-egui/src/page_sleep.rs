@@ -229,8 +229,10 @@ fn ai_reserve(app: &PhotocraftApp) -> usize {
     if ai_running(app) || app.session.inpainter().is_some_and(|i| i.loaded()) { AI_RESERVE } else { 0 }
 }
 
+/// (The Remove tool's strokes too: left out, the model was let go after each one and the next read
+/// its 200 MB and started a session again.)
 fn ai_running(app: &PhotocraftApp) -> bool {
-    app.session.jobs().iter().any(|j| crate::telemetry::is_ai_job(&j.command))
+    app.session.jobs().iter().any(|j| crate::telemetry::is_ai_job(&j.command) || j.command == "paint.remove")
 }
 
 /// Seconds the AI model stays loaded after its last job: the next clean starts at once, but
@@ -302,14 +304,15 @@ mod tests {
     fn the_ai_model_is_let_go_after_it_idles_and_sooner_when_memory_is_short() {
         use photocraft_ai_lama::service::Inpainter as _;
         use std::sync::atomic::Ordering;
-        for (memory_mb, idle) in [(16_384, AI_IDLE_S), (1024, AI_IDLE_PRESSED_S)] {
+        let remove = photocraft_engine::remove_ai_cmds::ID;
+        for (command, memory_mb, idle) in [(remove, 16_384, AI_IDLE_S), (remove, 1024, AI_IDLE_PRESSED_S), ("paint.remove", 16_384, AI_IDLE_S)] {
             let mut app = app();
             app.session.edit_prefs(|p| p.performance.memory_usage_mb = memory_mb);
             let fake = std::sync::Arc::new(photocraft_ai_lama::service::FakeInpainter::default());
             app.session.set_inpainter(Some(fake.clone()));
             let (go, wait) = std::sync::mpsc::channel::<()>();
             let started = app.session.start_job_in_worker(
-                photocraft_engine::remove_ai_cmds::ID,
+                command,
                 json!({}),
                 "Remove with AI",
                 false,
@@ -320,13 +323,13 @@ mod tests {
             fake.held.store(true, Ordering::SeqCst);
             tick(&mut app, 100.0);
             tick(&mut app, 100.0 + AI_IDLE_S * 2.0);
-            assert_eq!(fake.releases.load(Ordering::SeqCst), 0, "{memory_mb} MB: kept while the job runs");
+            assert_eq!(fake.releases.load(Ordering::SeqCst), 0, "{command}, {memory_mb} MB: kept while the job runs");
             go.send(()).unwrap();
             let _ = app.session.wait_job(job);
             let _ = app.session.poll_jobs();
             let ended = 100.0 + AI_IDLE_S * 2.0;
             tick(&mut app, ended + idle - 0.1);
-            assert_eq!(fake.releases.load(Ordering::SeqCst), 0, "{memory_mb} MB: still loaded before {idle} s");
+            assert_eq!(fake.releases.load(Ordering::SeqCst), 0, "{command}, {memory_mb} MB: still loaded before {idle} s");
             tick(&mut app, ended + idle);
             assert_eq!(fake.releases.load(Ordering::SeqCst), 1, "{memory_mb} MB: let go after {idle} s");
             assert!(!fake.loaded());

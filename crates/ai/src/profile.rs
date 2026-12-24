@@ -239,6 +239,55 @@ pub fn choose(p: &DeviceProfile, quality: Quality, device: DevicePref) -> Choice
     Choice { lite, cpu, reason, small_tiles: p.low_memory() }
 }
 
+/// What Manga LaMa's runs took in this browser: milliseconds for a 512 × 512 tile, the best so far,
+/// on the CPU and on the GPU.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Pace {
+    pub cpu: Option<f64>,
+    pub gpu: Option<f64>,
+}
+
+impl Pace {
+    /// A tile of `pixels` took `ms`, its model already loaded. The best counts, and fades a little
+    /// with each run, so a computer that got slower is noticed.
+    pub fn note(&mut self, cpu: bool, ms: f64, pixels: usize) {
+        let ms = ms * (512.0 * 512.0) / pixels.max(1) as f64;
+        if ms.is_finite() && ms > 0.0 {
+            let best = if cpu { &mut self.cpu } else { &mut self.gpu };
+            *best = Some(best.map_or(ms, |b| ms.min(b * 1.05)));
+        }
+    }
+
+    pub fn encode(self) -> String {
+        let one = |v: Option<f64>| v.map_or(String::new(), |v| format!("{v:.0}"));
+        format!("{},{}", one(self.cpu), one(self.gpu))
+    }
+
+    pub fn decode(s: &str) -> Self {
+        let mut v = s.split(',').map(|v| v.parse::<f64>().ok().filter(|v| v.is_finite() && *v > 0.0));
+        Self { cpu: v.next().flatten(), gpu: v.next().flatten() }
+    }
+}
+
+/// Whether an automatic run of Manga LaMa goes to the CPU in a browser that has a GPU too. On
+/// WebGPU its spectral convolutions are slow: on every computer seen running both, the CPU's
+/// threads took a third of the time (4 s against 12 on a 4-core Mac, 3 against 16 on a 12-core
+/// PC), and the GPU was lost now and then on top. So a computer starts on the CPU, a phone on the
+/// GPU, and from then on what each really took decides.
+pub fn lama_on_cpu(p: &DeviceProfile, pace: Pace) -> bool {
+    /// A GPU this fast isn't worth leaving to find out (ms a tile).
+    const FAST: f64 = 2_000.0;
+    /// A CPU this slow is worth leaving once.
+    const SLOW: f64 = 10_000.0;
+    let computer = p.cpu_threads && !p.mobile && p.cores.is_some_and(|c| c >= 4);
+    match (pace.cpu, pace.gpu) {
+        (Some(cpu), Some(gpu)) => cpu <= gpu,
+        (Some(cpu), None) => computer && cpu < SLOW,
+        (None, Some(gpu)) => computer && gpu > FAST,
+        (None, None) => computer,
+    }
+}
+
 /// Parses a `navigator.userAgent` (or `userAgentData.mobile`-less fallback) for phones and
 /// tablets.
 pub fn mobile_user_agent(ua: &str) -> bool {
@@ -252,6 +301,32 @@ mod tests {
 
     fn desktop(gpu: GpuClass) -> DeviceProfile {
         DeviceProfile { gpu, memory_gb: Some(8.0), cores: Some(8), ..Default::default() }
+    }
+
+    #[test]
+    fn manga_lama_starts_on_a_computers_cpu_and_then_goes_where_it_was_faster() {
+        let pc = DeviceProfile { cpu_threads: true, ..desktop(GpuClass::Integrated) };
+        let phone = DeviceProfile { mobile: true, ..pc.clone() };
+        let one_thread = DeviceProfile { cpu_threads: false, ..pc.clone() };
+        let two_cores = DeviceProfile { cores: Some(2), ..pc.clone() };
+        let none = Pace::default();
+        assert!(lama_on_cpu(&pc, none));
+        for p in [&phone, &one_thread, &two_cores] {
+            assert!(!lama_on_cpu(p, none), "{p:?}");
+        }
+        let mut pace = none;
+        pace.note(true, 21_500.0, 512 * 512);
+        assert!(!lama_on_cpu(&pc, pace), "a slow CPU: the GPU gets a try");
+        pace.note(false, 14_000.0, 512 * 512);
+        assert!(!lama_on_cpu(&pc, pace));
+        pace.note(true, 2_000.0, 256 * 256);
+        assert_eq!(pace.cpu, Some(8_000.0), "for a 512 px tile");
+        assert!(lama_on_cpu(&pc, pace));
+        // A fast GPU stays in use without trying the CPU.
+        assert!(!lama_on_cpu(&pc, Pace { cpu: None, gpu: Some(900.0) }));
+        assert_eq!(Pace::decode(&pace.encode()), pace);
+        assert_eq!(Pace::decode("nonsense"), none);
+        assert_eq!(Pace::decode(",1200"), Pace { cpu: None, gpu: Some(1200.0) });
     }
 
     #[test]

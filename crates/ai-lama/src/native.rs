@@ -46,6 +46,65 @@ pub struct Faults {
     pub wgpu: Option<String>,
 }
 
+/// The GPU burn runs on. Its runtime starts once in a process: started again when the model had been
+/// let go (a minute without use) it answered with an error, and every run from then on went to the
+/// CPU until the app closed.
+#[cfg(feature = "wgpu")]
+mod gpu {
+    use std::sync::{Mutex, PoisonError};
+
+    use burn::tensor::Device;
+    use burn::tensor::wgpu::{WgpuInitError, wgpu};
+
+    #[derive(Clone)]
+    pub struct Gpu {
+        pub device: Device,
+        /// The graphics API and the adapter.
+        pub name: String,
+        /// No card behind it (lavapipe, WARP).
+        pub software: bool,
+    }
+
+    /// The GPU, or why there is none to use, once known.
+    pub(super) static GPU: Mutex<Option<Result<Gpu, String>>> = Mutex::new(None);
+
+    pub fn get() -> Result<Gpu, String> {
+        GPU.lock().unwrap_or_else(PoisonError::into_inner).get_or_insert_with(start).clone()
+    }
+
+    /// A run failed on it (lost, out of memory): the CPU from here on.
+    pub fn failed(why: &str) {
+        *GPU.lock().unwrap_or_else(PoisonError::into_inner) = Some(Err(format!("the GPU failed before: {why}")));
+    }
+
+    /// Gives back the memory of models let go, which its runtime keeps for the next one.
+    pub fn free() {
+        let gpu = GPU.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        if let Some(Ok(g)) = gpu {
+            g.device.memory_cleanup();
+        }
+    }
+
+    fn start() -> Result<Gpu, String> {
+        // The runtime may panic deep inside on a broken driver; keep that a fallback.
+        match std::panic::catch_unwind(|| Device::wgpu_options().init_with_setup()) {
+            Ok(Ok((device, setup))) => {
+                let info = setup.adapter.get_info();
+                Ok(Gpu { device, name: format!("{:?}: {}", setup.backend, info.name), software: info.device_type == wgpu::DeviceType::Cpu })
+            }
+            // Another model (the upscaler, Generative Fill) started it: the same one.
+            Ok(Err(WgpuInitError::Registration { .. })) => {
+                let device = Device::wgpu(burn::tensor::DeviceKind::DefaultDevice);
+                let id = device.identity();
+                let software = id.as_ref().is_some_and(|i| i.physical.is_none());
+                Ok(Gpu { device, name: id.map_or_else(|| "GPU".into(), |i| format!("GPU: {}", i.name)), software })
+            }
+            Ok(Err(e)) => Err(format!("wgpu couldn't start: {e}")),
+            Err(_) => Err("wgpu failed while starting".into()),
+        }
+    }
+}
+
 /// The model loaded on burn.
 struct Burn {
     id: &'static str,
@@ -200,25 +259,15 @@ impl NativeInpainter {
             why = Some(format!("wgpu couldn't start: {f}"));
         } else if !force_cpu {
             #[cfg(feature = "wgpu")]
-            {
-                // The wgpu runtime may panic deep inside on a broken driver; keep that a fallback.
-                let gpu = std::panic::catch_unwind(|| burn::tensor::Device::wgpu_options().init_with_setup());
-                match gpu {
-                    Ok(Ok((device, setup))) => {
-                        let info = setup.adapter.get_info();
-                        let name = format!("{:?}: {}", setup.backend, info.name);
-                        if info.device_type != burn::tensor::wgpu::wgpu::DeviceType::Cpu {
-                            return Ok((device, name, None));
-                        }
-                        let software = format!("{} is a software adapter (no GPU behind it)", info.name);
-                        if cfg!(not(feature = "flex")) {
-                            return Ok((device, name, Some(software)));
-                        }
-                        why = Some(software);
+            match gpu::get() {
+                Ok(g) => {
+                    let software = g.software.then(|| format!("{} is a software adapter (no GPU behind it)", g.name));
+                    if software.is_none() || cfg!(not(feature = "flex")) {
+                        return Ok((g.device, g.name, software));
                     }
-                    Ok(Err(e)) => why = Some(format!("wgpu couldn't start: {e}")),
-                    Err(_) => why = Some("wgpu failed while starting".into()),
+                    why = software;
                 }
+                Err(e) => why = Some(e),
             }
         }
         #[cfg(feature = "flex")]
@@ -452,13 +501,23 @@ fn fallback(left: Option<String>, to: &str, cpu_why: Option<String>) -> Option<F
     Some(Fallback { from: from.into(), to: to.into(), cpu, why })
 }
 
+/// `slot`'s lock, unless something else holds it now.
+fn unless_busy<T>(slot: &Mutex<T>) -> Option<std::sync::MutexGuard<'_, T>> {
+    match slot.try_lock() {
+        Ok(g) => Some(g),
+        Err(std::sync::TryLockError::Poisoned(p)) => Some(p.into_inner()),
+        Err(std::sync::TryLockError::WouldBlock) => None,
+    }
+}
+
 impl Inpainter for NativeInpainter {
     fn model_state(&self) -> ModelState {
         self.model_state_of(LAMA)
     }
 
     fn model_state_of(&self, model: &str) -> ModelState {
-        let loaded = self.model.lock().unwrap_or_else(PoisonError::into_inner).as_ref().is_some_and(|b| b.id == model);
+        // (Without waiting, as `loaded`: while one loads, its file says as much.)
+        let loaded = unless_busy(&self.model).is_some_and(|slot| slot.as_ref().is_some_and(|b| b.id == model));
         match self.path_of(model) {
             _ if loaded => ModelState::Ready,
             Some(p) if p.is_file() => ModelState::Ready,
@@ -479,22 +538,29 @@ impl Inpainter for NativeInpainter {
         fixed_sizes_on()
     }
 
+    /// Never waits: a run keeps its model's lock until it ends (seconds, or a minute on a CPU), and
+    /// the window asks every frame. A model in use is loaded.
     fn loaded(&self) -> bool {
-        self.model.lock().unwrap_or_else(PoisonError::into_inner).is_some()
-            || self.dml.lock().unwrap_or_else(PoisonError::into_inner).is_some()
-            || self.ort_cpu.lock().unwrap_or_else(PoisonError::into_inner).is_some()
+        fn held<T>(slot: &Mutex<Option<T>>) -> bool {
+            unless_busy(slot).is_none_or(|s| s.is_some())
+        }
+        held(&self.model) || held(&self.dml) || held(&self.ort_cpu)
     }
 
+    /// (A model in use stays: the caller asks again while [`Self::loaded`] says so.)
     fn release(&self) {
-        let held = (
-            self.model.lock().unwrap_or_else(PoisonError::into_inner).take(),
-            self.dml.lock().unwrap_or_else(PoisonError::into_inner).take(),
-            self.ort_cpu.lock().unwrap_or_else(PoisonError::into_inner).take(),
-        );
+        fn take<T>(slot: &Mutex<Option<T>>) -> Option<T> {
+            unless_busy(slot).and_then(|mut s| s.take())
+        }
+        let held = (take(&self.model), take(&self.dml), take(&self.ort_cpu));
         // Freeing the weights and a GPU or ONNX Runtime session takes a while: not on the caller's
         // thread (the window's).
         if held.0.is_some() || held.1.is_some() || held.2.is_some() {
-            let _ = std::thread::Builder::new().name("ai-release".into()).spawn(move || drop(held));
+            let _ = std::thread::Builder::new().name("ai-release".into()).spawn(move || {
+                drop(held);
+                #[cfg(feature = "wgpu")]
+                gpu::free();
+            });
         }
     }
 
@@ -502,6 +568,8 @@ impl Inpainter for NativeInpainter {
         if hooks.cancelled() {
             return done(Err(LamaError::Cancelled));
         }
+        // (Not DirectML or ONNX Runtime, which fail on their own.)
+        let on_burn = std::cell::Cell::new(false);
         // burn panics on device failures (out of memory, a lost GPU): report it as an error and
         // drop the model so the next request loads it again.
         let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -514,6 +582,7 @@ impl Inpainter for NativeInpainter {
             if let Some(r) = self.run_directml(&req, &mut left).or_else(|| self.run_ort_cpu(&req)) {
                 return r;
             }
+            on_burn.set(true);
             self.model(req.model, req.cpu).and_then(|(m, name, cpu_why)| {
                 if let Some(f) = fallback(left, &name, cpu_why) {
                     hooks.fell_back(&f);
@@ -542,7 +611,66 @@ impl Inpainter for NativeInpainter {
                 Err(if on_gpu { LamaError::Gpu(why) } else { LamaError::Device(why) })
             }
         };
+        #[cfg(feature = "wgpu")]
+        if let Err(LamaError::Gpu(e)) = &result
+            && on_burn.get()
+        {
+            gpu::failed(e);
+        }
         hooks.progress(1.0, "");
         done(result);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The model is let go after a minute without use and loaded again: on the GPU it was on (the
+    /// second start failed, and an RTX 4060 cleaned on the CPU for the rest of the day).
+    #[cfg(feature = "wgpu")]
+    #[test]
+    fn the_gpu_is_the_same_each_time_the_model_loads() {
+        let pick = || NativeInpainter::pick_device(false, &Faults::default()).map(|(_, name, why)| (name, why));
+        let first = pick().unwrap();
+        assert_eq!(pick().unwrap(), first);
+        gpu::free();
+        assert_eq!(pick().unwrap(), first);
+        // As when the upscaler started it first: still the GPU, or the same reason not to use it.
+        *gpu::GPU.lock().unwrap() = None;
+        let shared = pick().unwrap();
+        assert_eq!((shared.0 == "CPU", shared.1.is_some()), (first.0 == "CPU", first.1.is_some()), "{shared:?}, was {first:?}");
+        assert!(!shared.1.as_deref().unwrap_or_default().contains("register"), "{shared:?}");
+        // One that failed isn't tried on every clean.
+        gpu::failed("lost");
+        assert_eq!(pick().unwrap().1.as_deref(), Some("the GPU failed before: lost"));
+        *gpu::GPU.lock().unwrap() = None;
+    }
+
+    /// The window asks these every frame, and a run keeps its slot's lock until it ends: with
+    /// DirectML every stroke of the Remove tool froze the window for the whole run.
+    #[test]
+    fn asking_about_the_model_never_waits_for_a_run() {
+        let dir = std::env::temp_dir().join(format!("capishot-lama-busy-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join(WEIGHTS_FILE);
+        std::fs::write(&file, b"weights").unwrap();
+        let svc = NativeInpainter::new(file);
+        assert!(!svc.loaded());
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::scope(|s| {
+            // Three runs, one on each backend, each holding its slot.
+            let held = (svc.model.lock().unwrap(), svc.dml.lock().unwrap(), svc.ort_cpu.lock().unwrap());
+            s.spawn(|| {
+                let state = svc.model_state_of(LAMA);
+                let loaded = svc.loaded();
+                svc.release();
+                tx.send((state, loaded)).unwrap();
+            });
+            let answer = rx.recv_timeout(std::time::Duration::from_secs(20));
+            drop(held);
+            assert_eq!(answer.expect("waited for the runs"), (ModelState::Ready, true));
+        });
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

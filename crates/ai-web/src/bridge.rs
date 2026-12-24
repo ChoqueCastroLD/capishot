@@ -80,6 +80,8 @@ struct Shared {
     estimate: Option<(u64, u64)>,
     /// When we last asked (ms since the epoch).
     estimate_asked_ms: f64,
+    /// What Manga LaMa took here on the CPU and the GPU ([`PACE_KEY`]).
+    pace: photocraft_ai::profile::Pace,
 }
 
 /// See the module docs.
@@ -244,6 +246,9 @@ fn probe(shared: Arc<Mutex<Shared>>, cpu_threads: bool) {
         s.profile.cores = num("hardwareConcurrency").map(|c| c as usize);
         s.profile.mobile = ua_mobile.unwrap_or(false) || photocraft_ai::profile::mobile_user_agent(&ua);
         s.profile.cpu_threads = cpu_threads;
+        if let Some(pace) = local_storage().and_then(|l| l.get_item(PACE_KEY).ok().flatten()) {
+            s.pace = photocraft_ai::profile::Pace::decode(&pace);
+        }
     }
     wasm_bindgen_futures::spawn_local(async move {
         let found = async {
@@ -284,6 +289,9 @@ fn probe(shared: Arc<Mutex<Shared>>, cpu_threads: bool) {
     });
 }
 
+/// `localStorage` key: [`photocraft_ai::profile::Pace`], kept between visits.
+const PACE_KEY: &str = "capishot.ai.lamaPace";
+
 /// `localStorage` key: the name of the WebGPU adapter that failed a run (see [`gpu_failed`]).
 const GPU_FAILED_KEY: &str = "capishot.ai.gpuFailed";
 
@@ -294,6 +302,17 @@ fn local_storage() -> Option<web_sys::Storage> {
 fn forget_gpu_failure() {
     if let Some(l) = local_storage() {
         let _ = l.remove_item(GPU_FAILED_KEY);
+    }
+}
+
+fn note_pace(shared: &Arc<Mutex<Shared>>, cpu: bool, ms: f64, pixels: usize) {
+    let pace = {
+        let mut s = shared.lock().unwrap_or_else(PoisonError::into_inner);
+        s.pace.note(cpu, ms, pixels);
+        s.pace
+    };
+    if let Some(l) = local_storage() {
+        let _ = l.set_item(PACE_KEY, &pace.encode());
     }
 }
 
@@ -546,9 +565,31 @@ impl photocraft_ai_lama::service::Inpainter for WebInpainter {
         let Some(model) = photocraft_ai::catalog::model(req.model) else {
             return done(Err(LamaError::Unavailable(format!("{} isn't in the catalog", req.model))));
         };
-        let Some(target) = self.up.target(req.cpu, req.threads) else { return done(Err(LamaError::Unavailable(NO_WORKER.into()))) };
+        let faster_cpu = model.id == photocraft_ai::catalog::LAMA_ID && req.backend == photocraft_ai_lama::service::GpuBackend::Auto && {
+            let s = self.up.lock();
+            photocraft_ai::profile::lama_on_cpu(&s.profile, s.pace)
+        };
+        let Some(target) = self.up.target(req.cpu || faster_cpu, req.threads) else { return done(Err(LamaError::Unavailable(NO_WORKER.into()))) };
         let (base, cpu, gpu) = (target.base.clone(), target.cpu, !target.cpu && !target.threads);
         let t = &req.tile;
+        // Only a run that found its model loaded says how fast this place is.
+        let warm = LIVE.with(|l| l.borrow().as_ref().is_some_and(|l| l.threads == target.threads && l.pool == target.pool && l.ran == Some(model.id)));
+        let (began, pixels, shared) = (js_sys::Date::now(), t.w * t.h, self.up.shared.clone());
+        let done: photocraft_ai_lama::service::Done = Box::new(move |r| {
+            if r.is_ok() {
+                LIVE.with(|l| {
+                    if let Ok(mut l) = l.try_borrow_mut()
+                        && let Some(l) = l.as_mut()
+                    {
+                        l.ran = Some(model.id);
+                    }
+                });
+                if warm && model.id == photocraft_ai::catalog::LAMA_ID {
+                    note_pace(&shared, cpu, js_sys::Date::now() - began, pixels);
+                }
+            }
+            done(r);
+        });
         let rgb = Float32Array::from(t.rgb.as_slice());
         let mask = Float32Array::from(t.mask.as_slice());
         let o = Object::new();
@@ -880,6 +921,8 @@ struct Live {
     queued: Option<(Object, JsValue)>,
     run: Option<Run>,
     timer: Option<i32>,
+    /// The model of its last run that worked: loaded, unless the run said otherwise.
+    ran: Option<&'static str>,
     _on_message: Closure<dyn FnMut(web_sys::MessageEvent)>,
     _on_error: Closure<dyn FnMut(web_sys::ErrorEvent)>,
     _tick: Closure<dyn FnMut()>,
@@ -1007,7 +1050,7 @@ fn spawn(url: &str, threads: bool, pool: usize) -> Result<(), String> {
     let tick = Closure::<dyn FnMut()>::new(poll_cancel);
     LIVE.with(|l| {
         *l.borrow_mut() =
-            Some(Live { worker, threads, pool, ready: false, queued: None, run: None, timer: None, _on_message: on_message, _on_error: on_error, _tick: tick });
+            Some(Live { worker, threads, pool, ready: false, queued: None, run: None, timer: None, ran: None, _on_message: on_message, _on_error: on_error, _tick: tick });
     });
     Ok(())
 }
