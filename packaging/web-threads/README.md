@@ -166,8 +166,9 @@ Chromium in `CHROME`):
   (SwiftShader) instead of the CPU canvas headless Chrome falls back to.
 - `e2e/load-failures.mjs`: a bad network on a phone: every module file failing to download
   (the reload message after one retry), chunks arriving late (a command waits for its chunk, no
-  synchronous load on the page) or never (the command fails cleanly with a Retry notice), and a
-  failed last-resort synchronous load (`?split=sync`: the toast). Works on either build.
+  synchronous load on the page) or never (the command fails cleanly with a Retry notice), a
+  failed last-resort synchronous load (`?split=sync`: the toast), and on the threads build a module
+  cut once (the same build loads again). Works on either build.
 - `e2e/boot-time.mjs`: the time to the app's first frame (cold or warm cache, the page's thread
   slowed down 4×), median, p99 and max over a few runs, and that no part of the module is loaded
   synchronously on the page's thread while it starts. That fails when the split's profile no
@@ -177,7 +178,11 @@ Chromium in `CHROME`):
   appears and answers commands. Raw DevTools protocol (Playwright keeps its pages visible), so it needs
   only Node and a Chromium: `CHROME=<chromium> node e2e/hidden-tab-boot.mjs <url>`.
 - `e2e/save-to-device.mjs`: where the browser can save to a picked file, Save As asks once and
-  File › Save writes that file again in place (no download); elsewhere saves download.
+  File › Save writes that file again in place (no download), as it does a PSD picked in File › Open;
+  elsewhere saves download.
+- `e2e/save-handles.mjs`: `save_handles.js` alone in a real browser (no build needed): a write that
+  fails, is cut short or isn't allowed never passes for a save nor leaves an empty file, and two
+  pages with one name in two folders don't mix.
 - `e2e/embed-hidden-batch.mjs`: a host page prepares pages in hidden documents (`openDocument`/
   `newDocument` `{hidden}`, `batch`, `layer.putPixels {src}` from base64, a Blob, an ArrayBuffer and
   a URL, `layer.setPropsMany`) and copies a layer out with `layer.copyToDocument {fromDocument,

@@ -408,6 +408,7 @@ impl Boot {
         track_active_touches();
         crate::clipboard::install(ctx);
         listen_drag_position();
+        crate::save_handles::watch_drops();
         app.set_start_theme(ctx, ThemeKind::Pro);
         let mut gpu = ("cpu", "unknown");
         let mut gpu_names = (String::new(), String::new());
@@ -1413,8 +1414,14 @@ impl WebShell {
                     self.downloads.push_back(PendingDownload { blob: None, at: 0, bytes, save: meta });
                 }
                 Ok(bytes) => {
-                    let r = deliver(self.photopea.as_ref(), &meta.path, &bytes);
-                    self.saved(&meta, r);
+                    let blob = blob_of(&meta.path, &js_sys::Array::of1(&js_sys::Uint8Array::from(bytes.as_slice())));
+                    match (blob, self.photopea.as_ref()) {
+                        (Ok(b), None) if crate::save_handles::has(&meta.path) => write_in_place(meta, b, ctx.clone()),
+                        (_, host) => {
+                            let r = deliver(host, &meta.path, &bytes);
+                            self.saved(&meta, r);
+                        }
+                    }
                 }
                 Err(e) => self.saved(&meta, Err(e)),
             }
@@ -1441,11 +1448,14 @@ impl WebShell {
             if end >= d.bytes.len()
                 && let Some(d) = self.downloads.pop_front()
             {
-                let r = match &d.blob {
-                    Some(b) => deliver_blob(&d.save.path, b),
-                    None => Err("nothing was encoded".into()),
-                };
-                self.saved(&d.save, r);
+                match d.blob {
+                    Some(b) if crate::save_handles::has(&d.save.path) => write_in_place(d.save, b, ctx.clone()),
+                    Some(b) => {
+                        let r = download_blob(&d.save.path, &b);
+                        self.saved(&d.save, r);
+                    }
+                    None => self.saved(&d.save, Err("nothing was encoded".into())),
+                }
             }
             ctx.request_repaint();
         }
@@ -1477,7 +1487,9 @@ impl WebShell {
         let documents = self.app.has_unsaved_work();
         self.recovery.set_unsaved(documents);
         let at_risk = if self.keep_session { self.app.has_unprotected_work() } else { documents };
-        self.unsaved.store(at_risk || self.presets.unsaved() || crate::embed::upload_unconfirmed(), Ordering::Relaxed);
+        // A save under way: Save As emptied the file when it was named, and it isn't written yet.
+        let saving = self.app.saving() || !self.downloads.is_empty() || crate::save_handles::writing();
+        self.unsaved.store(at_risk || saving || self.presets.unsaved() || crate::embed::upload_unconfirmed(), Ordering::Relaxed);
     }
 
     /// Fetches the served families asked for (picked in a font menu, or needed by a layout) and
@@ -1715,8 +1727,15 @@ impl eframe::App for WebShell {
             let _s = photocraft_ui_egui::perf_span::span("place.bytes");
             self.app.place_dropped_bytes(name, bytes);
         }
-        for e in take_write_failures() {
-            photocraft_ui_egui::notices::error(&mut self.app, i18n::fmt(i18n::t("Couldn't write the file, downloaded it instead: {error}"), &[("error", &e)]));
+        for w in take_written() {
+            if let Err(e) = &w.result {
+                self.app.save_undone(&w.path);
+                photocraft_ui_egui::telemetry::with(|r| r.error("file.save", e));
+                photocraft_ui_egui::notices::error(&mut self.app, i18n::fmt(i18n::t("Couldn't write the file, downloaded it instead: {error}"), &[("error", e)]));
+            }
+            if let Some(s) = w.save {
+                crate::usage_stats::doc_saved_stats(&s.path, s.size, s.layers, w.result.as_ref().map(|_| ()), s.ms);
+            }
         }
         for (title, lines, error) in crate::clipboard::take_notices() {
             photocraft_ui_egui::notices::post(&mut self.app, i18n::t(&title), lines, error, None);
@@ -1896,6 +1915,26 @@ fn save_in_worker(_outbox: Outbox) -> Option<photocraft_ui_egui::SaveFileFn> {
     None
 }
 
+/// File › Open's formats, or `exts`.
+fn open_dialog(exts: Option<Vec<String>>) -> rfd::AsyncFileDialog {
+    let dialog = rfd::AsyncFileDialog::new();
+    match exts {
+        Some(exts) => dialog.add_filter("Supported Files", &exts),
+        None => dialog.add_filter("All Formats", &crate::open_formats::open_exts()).add_filter("SVG", SVG_EXTS),
+    }
+}
+
+/// Asks for files to open: with the browser's own picker for files it can write back
+/// ([`crate::save_handles`]), else with a file input.
+async fn pick_files(exts: Option<Vec<String>>) -> Option<Vec<web_sys::File>> {
+    let all = exts.clone().unwrap_or_else(|| crate::open_formats::open_exts().iter().chain(SVG_EXTS).map(ToString::to_string).collect());
+    if let Some(files) = crate::save_handles::open(true, i18n::t("All Formats"), &all).await {
+        return Some(files);
+    }
+    let picked = open_dialog(exts).pick_files().await?;
+    Some(picked.iter().map(|f| f.inner().clone()).collect())
+}
+
 fn services(inbox: Inbox, photopea: Option<crate::embed_protocol::PhotopeaConfig>, outbox: Outbox) -> Services {
     Services {
         save_file: save_in_worker(outbox),
@@ -1924,25 +1963,20 @@ fn services(inbox: Inbox, photopea: Option<crate::embed_protocol::PhotopeaConfig
             // The browser's file picker hands over the files' contents, not paths. File › Open
             // asks for several files (`multiple`), each opened in its own tab.
             FileDialogRequest::Open { multiple, extensions, arriving, .. } => wasm_bindgen_futures::spawn_local(async move {
-                let dialog = if let Some(exts) = extensions {
-                    rfd::AsyncFileDialog::new().add_filter("Supported Files", &exts)
-                } else {
-                    rfd::AsyncFileDialog::new().add_filter("All Formats", &crate::open_formats::open_exts()).add_filter("SVG", SVG_EXTS)
-                };
                 photocraft_ui_egui::telemetry::set_page_stage(Some(photocraft_ui_egui::telemetry::Stage::Picker));
                 let answer = if multiple {
-                    match dialog.pick_files().await {
+                    match pick_files(extensions).await {
                         // File › Open takes each file as it is read, in name order: the first page
                         // opens while the rest are read (reading 60 pages off a phone's storage took
                         // 28 s, with nothing shown until the last).
                         Some(mut picked) if arriving && !picked.is_empty() => {
-                            picked.sort_by(|a, b| photocraft_ui_egui::natural_cmp(&a.file_name(), &b.file_name()));
+                            picked.sort_by(|a, b| photocraft_ui_egui::natural_cmp(&a.name(), &b.name()));
                             photocraft_ui_egui::telemetry::set_page_stage(Some(photocraft_ui_egui::telemetry::Stage::Reading));
-                            let to = reply.arriving(picked.iter().map(rfd::FileHandle::file_name).collect());
+                            let to = reply.arriving(picked.iter().map(web_sys::File::name).collect());
                             // The next pages are read while one is handed over: each read hands the
                             // page's thread back to its frames, and one read at a time took 30 s for
                             // 96 pages at CPU 4x. A file bigger than a slice is read in slices, alone.
-                            let start = |f: &rfd::FileHandle| (f.inner().size() as usize <= READ_CHUNK).then(|| f.inner().array_buffer());
+                            let start = |f: &web_sys::File| (f.size() as usize <= READ_CHUNK).then(|| f.array_buffer());
                             let mut ahead: std::collections::VecDeque<Option<js_sys::Promise>> = picked.iter().take(READ_AHEAD).map(start).collect();
                             for (i, file) in picked.iter().enumerate() {
                                 let read = ahead.pop_front().flatten();
@@ -1969,17 +2003,17 @@ fn services(inbox: Inbox, photopea: Option<crate::embed_protocol::PhotopeaConfig
                             photocraft_ui_egui::telemetry::set_page_stage(Some(photocraft_ui_egui::telemetry::Stage::Reading));
                             let mut files = Vec::with_capacity(picked.len());
                             for file in picked {
-                                files.push((file.file_name(), read_file(&file).await));
+                                files.push((file.name(), read_file(&file).await));
                             }
                             Some(FileDialogAnswer::ContentsMany(files))
                         }
                         _ => None,
                     }
                 } else {
-                    match dialog.pick_file().await {
+                    match open_dialog(extensions).pick_file().await {
                         Some(file) => {
                             photocraft_ui_egui::telemetry::set_page_stage(Some(photocraft_ui_egui::telemetry::Stage::Reading));
-                            Some(FileDialogAnswer::Contents(file.file_name(), read_file(&file).await))
+                            Some(FileDialogAnswer::Contents(file.file_name(), read_file(file.inner()).await))
                         }
                         None => None,
                     }
@@ -2016,8 +2050,10 @@ fn services(inbox: Inbox, photopea: Option<crate::embed_protocol::PhotopeaConfig
         file_saved: Some(Box::new(crate::usage_stats::doc_saved_stats)),
         // A download may be cancelled and never reports back: it doesn't save the document.
         write_unconfirmed: true,
-        // ... except a file picked with Save As, written in place.
+        // ... except a file picked to open or with Save As, written in place.
         writes_in_place: Some(Box::new(crate::save_handles::has)),
+        own_file: Some(Box::new(crate::save_handles::claim)),
+        save_starts: Some(Box::new(crate::save_handles::prepare)),
         encode_png: Some(Box::new(|w, h, rgba| {
             let img = Image::from_u8(w, h, ChannelLayout::Rgba, rgba.to_vec()).map_err(|e| e.to_string())?;
             photocraft_codecs::encode(&img, photocraft_codecs::Format::Png, &EncodeOptions::default()).map_err(|e| e.to_string())
@@ -2071,12 +2107,12 @@ const READ_CHUNK: usize = 8 << 20;
 const READ_AHEAD: usize = 4;
 
 /// A picked file's bytes, read a slice at a time ([`read_blob`]).
-async fn read_file(file: &rfd::FileHandle) -> Vec<u8> {
-    match read_blob(file.inner()).await {
+async fn read_file(file: &web_sys::File) -> Vec<u8> {
+    match read_blob(file).await {
         Ok(bytes) => bytes,
         Err(e) => {
-            log::warn!("reading {} in slices failed ({e}); reading it whole", file.file_name());
-            file.read().await
+            log::warn!("reading {} in slices failed ({e}); reading it whole", file.name());
+            wasm_bindgen_futures::JsFuture::from(file.array_buffer()).await.map(|buf| js_sys::Uint8Array::new(&buf).to_vec()).unwrap_or_default()
         }
     }
 }
@@ -2141,32 +2177,49 @@ pub(crate) fn blob_of(path: &str, parts: &js_sys::Array) -> Result<web_sys::Blob
     web_sys::Blob::new_with_blob_sequence_and_options(parts, &opts).map_err(|e| format!("{e:?}"))
 }
 
-/// A download of `blob`, or, for a file picked with Save As where the browser can write files
-/// (`save_handles`), a write in place. A failed write downloads instead and says why in a notice
-/// ([`take_write_failures`]).
+/// A download of `blob`, or, for a file kept by `save_handles`, a write in place ([`write_file`]).
 pub(crate) fn deliver_blob(path: &str, blob: &web_sys::Blob) -> Result<(), String> {
-    if !crate::save_handles::has(path) {
-        return download_blob(path, blob);
+    if crate::save_handles::has(path) {
+        wasm_bindgen_futures::spawn_local(write_file(path.to_string(), blob.clone(), None));
+        return Ok(());
     }
-    let (path, blob) = (path.to_string(), blob.clone());
+    download_blob(path, blob)
+}
+
+/// [`deliver_blob`] of a document's save to a file kept by `save_handles`.
+fn write_in_place(save: EncodedSave, blob: web_sys::Blob, ctx: egui::Context) {
     wasm_bindgen_futures::spawn_local(async move {
-        if let Err(e) = crate::save_handles::write(&path, &js_sys::Array::of1(&blob)).await {
-            WRITE_FAILURES.with(|f| f.borrow_mut().push(e));
-            if let Err(e) = download_blob(&path, &blob) {
-                WRITE_FAILURES.with(|f| f.borrow_mut().push(e));
-            }
-        }
+        write_file(save.path.clone(), blob, Some(save)).await;
+        ctx.request_repaint();
     });
-    Ok(())
+}
+
+/// Writes `blob` to the file kept for `path`; when that fails, downloads it instead. How it went is
+/// told in [`take_written`]: by then the save has long been reported as done.
+async fn write_file(path: String, blob: web_sys::Blob, save: Option<EncodedSave>) {
+    let mut result = crate::save_handles::write(&path, &js_sys::Array::of1(&blob)).await;
+    if let Err(why) = &mut result
+        && let Err(e) = download_blob(&path, &blob)
+    {
+        why.push_str(&format!("; {e}"));
+    }
+    WRITTEN.with(|w| w.borrow_mut().push(Written { path, result, save }));
+}
+
+/// A write in place that ended.
+struct Written {
+    path: String,
+    result: Result<(), String>,
+    /// What to count in the usage statistics.
+    save: Option<EncodedSave>,
 }
 
 thread_local! {
-    static WRITE_FAILURES: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+    static WRITTEN: std::cell::RefCell<Vec<Written>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
-/// Writes to a picked file that failed since the last call (each downloaded instead).
-fn take_write_failures() -> Vec<String> {
-    WRITE_FAILURES.with(|f| std::mem::take(&mut *f.borrow_mut()))
+fn take_written() -> Vec<Written> {
+    WRITTEN.with(|w| std::mem::take(&mut *w.borrow_mut()))
 }
 
 /// A download of `blob`, named after `path`.

@@ -1,7 +1,8 @@
 // Save to device: where the browser can save to a file the user picks (`showSaveFilePicker`),
 // Save As asks for the file once and every File › Save after it writes that file in place, with
-// no new download; without the API, saves download as before. The picker is the browser's own
-// window, so it is stood in for by a handle that records what is written. Phone layout.
+// no new download; a PSD picked in File › Open is saved in place too, with no picker at all;
+// without the API, saves download as before. The pickers are the browser's own windows, so they are
+// stood in for by handles that record what is written. Phone layout.
 //
 //   CHROME=<chromium> CAPISHOT_FREEZE_PAGES=<dir with page1.jpg> node save-to-device.mjs <url>
 import { chromium } from 'playwright-core';
@@ -21,23 +22,32 @@ const session = async (picker) => {
     }
     self.__picks = [];
     self.__writes = [];
-    self.showSaveFilePicker = async (opts) => {
-      self.__picks.push(opts.suggestedName);
-      const name = opts.suggestedName;
-      return {
+    const handle = (name, file) => {
+      const h = {
         name,
         kind: 'file',
-        queryPermission: async () => 'granted',
+        permission: file ? 'prompt' : 'granted',
+        isSameEntry: async (o) => o === h,
+        queryPermission: async () => h.permission,
+        requestPermission: async () => (h.permission = 'granted'),
+        getFile: async () => file ?? new File([], name),
         createWritable: async () => {
-          let size = 0;
+          const parts = [];
           return {
-            write: async (d) => { size += d.size ?? d.byteLength ?? 0; },
-            close: async () => { self.__writes.push({ name, size }); },
+            write: async (d) => { parts.push(d); },
+            close: async () => { file = new File(parts, name); self.__writes.push({ name, size: file.size }); self.__last = file; },
             abort: async () => {},
           };
         },
       };
+      return h;
     };
+    self.showSaveFilePicker = async (opts) => {
+      self.__picks.push(opts.suggestedName);
+      return handle(opts.suggestedName);
+    };
+    // The page saved last, in another folder.
+    self.showOpenFilePicker = async () => [handle('chapter-page.psd', new File([self.__last], 'chapter-page.psd'))];
   }, picker);
   const p = await ctx.newPage();
   const downloads = [];
@@ -71,6 +81,15 @@ const session = async (picker) => {
   // Written in place, not a download the user may cancel: the document is saved.
   const clean = await until(async () => (await p.evaluate(() => self.photocraft.isDirty())) === false, 10000);
   ok('the document is saved', clean);
+  // A PSD opened with the picker: Save writes it back, and nothing asks where.
+  const psd = second.writes[1].name.endsWith('.psd');
+  await p.keyboard.press('Control+KeyO');
+  const opened = await until(async () => (await req('engine.execute', { command: 'document.inspect', params: {} })).name === 'chapter-page.psd');
+  await req('engine.execute', { command: 'layer.new.layer', params: {} });
+  await p.keyboard.press('Control+KeyS');
+  await until(async () => (await p.evaluate(() => self.__writes.length)) >= 3);
+  const third = await p.evaluate(() => ({ picks: self.__picks.length, last: self.__writes.at(-1) }));
+  ok('a PSD picked to open is saved in place, no picker', psd && opened && third.picks === 1 && third.last.name === 'chapter-page.psd' && third.last.size > 1000, JSON.stringify({ psd, opened, ...third }));
   await ctx.close();
 }
 // Without it: a download, as before.
