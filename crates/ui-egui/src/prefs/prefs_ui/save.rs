@@ -319,14 +319,17 @@ pub(crate) fn save_preferences(app: &mut PhotocraftApp) -> Result<(), String> {
 }
 
 /// Checkpoint every open document, including its history after a normal Save.
-/// Retire checkpoints only after the user has accepted the entire quit action.
+/// Retire checkpoints only after the user has accepted the entire quit action. A window that lost
+/// its GPU device closes by itself: the checkpoints of unsaved work stay for the next start.
 pub(crate) fn retire_all(app: &mut PhotocraftApp) {
     retire_checkpoints(app, true);
 }
 
 fn retire_checkpoints(app: &mut PhotocraftApp, quitting: bool) {
     let now = crate::gpu_canvas::now_ms();
-    let live: HashSet<DocId> = if quitting { HashSet::new() } else { app.session.documents().iter().map(|d| d.doc.id).collect() };
+    // Saved documents reopen from their files after a loss: their checkpoints would open them twice.
+    let keep = |d: &photocraft_engine::DocState| !quitting || (app.window_lost && d.is_dirty());
+    let live: HashSet<DocId> = app.session.documents().iter().filter(|d| keep(d)).map(|d| d.doc.id).collect();
     let owned: HashSet<DocId> = app
         .prefs_rt
         .recovery_keys

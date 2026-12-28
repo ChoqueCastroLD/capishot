@@ -118,6 +118,13 @@ fn read_hardware(data_dir: Option<&Path>) -> Hardware {
     }
 }
 
+/// This machine's physical memory in bytes (0: unknown).
+#[cfg(any(target_os = "windows", test))]
+pub(crate) fn total_memory() -> u64 {
+    use sysinfo::{MemoryRefreshKind, RefreshKind, System};
+    System::new_with_specifics(RefreshKind::nothing().with_memory(MemoryRefreshKind::nothing().with_ram())).total_memory()
+}
+
 /// This process's resident memory, in MB.
 fn resident_mb(sys: &mut sysinfo::System, pid: sysinfo::Pid) -> Option<u64> {
     use sysinfo::{ProcessRefreshKind, ProcessesToUpdate};
@@ -635,6 +642,11 @@ mod tests {
         for (value, want) in [(None, false), (Some(""), false), (Some("0"), false), (Some("1"), true), (Some("true"), true)] {
             assert_eq!(do_not_track(value), want, "{value:?}");
         }
+    }
+
+    #[test]
+    fn the_machine_says_how_much_memory_it_has() {
+        assert!(total_memory() >= 256 << 20, "{}", total_memory());
     }
 
     fn temp_dir(name: &str) -> PathBuf {

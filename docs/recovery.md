@@ -7,6 +7,10 @@ checkpoint while the tab is open, preserving undo even for a saved document.
 Closing the tab or confirming a normal quit explicitly retires its checkpoint;
 cancelling quit or disabling autosave does not consume existing checkpoints.
 
+A window that lost its GPU device closes by itself after writing every unsaved document to
+recovery, and the app starts again: that close keeps the checkpoints of unsaved work (the saved
+documents reopen from their files).
+
 Each checkpoint contains the complete native document, undo and redo stacks,
 labels and cursor, original path, active/selected layers, tab order and active tab,
 tool, zoom and pan. Recovery reopens documents as unsaved and resets unfinished

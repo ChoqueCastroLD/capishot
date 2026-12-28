@@ -384,6 +384,12 @@ fn main() -> eframe::Result {
     } = launch;
 
     attach_log_file(logger);
+    // The canvas can't ask Windows for this machine's memory itself, and took it for 16 GB: a 4 GB
+    // laptop got a 4 GB GPU budget out of its own RAM, and lost its GPU device.
+    #[cfg(target_os = "windows")]
+    if std::env::var_os("PHOTOCRAFT_RAM_MB").is_none() {
+        photocraft_ui_egui::gpu_canvas::set_physical_memory(usage_stats::total_memory());
+    }
     // Memory Usage within a share of this machine's memory, before the session applies it.
     if let Some(ram) = photocraft_ui_egui::gpu_canvas::physical_memory() {
         photocraft_engine::prefs::set_memory_cap(photocraft_engine::prefs::desktop_memory_cap(ram));

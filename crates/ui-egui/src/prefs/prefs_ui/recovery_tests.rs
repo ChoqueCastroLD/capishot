@@ -277,3 +277,45 @@ fn descriptor_discovery_runs_on_worker_and_frames_remain_live() {
     release.send(()).unwrap();
     settle(&mut app, &ctx);
 }
+
+/// The close a lost window asks for once its work is in recovery used to retire every checkpoint,
+/// the ones just written included: the app started again without the unsaved documents.
+#[test]
+fn closing_a_lost_window_keeps_the_checkpoints_of_unsaved_work() {
+    let retired_on_close = |lost: bool| {
+        let (mut services, log) = services(Vec::new());
+        let done = Arc::new(Mutex::new(Vec::new()));
+        let finished = done.clone();
+        services.autosave = Some(Box::new(move |doc, _, revision, _, _, _| {
+            finished.lock().unwrap().push(crate::AutosaveCompletion { document_id: doc.id.0, revision, result: Ok(()), retired: false });
+            Ok(())
+        }));
+        services.poll_autosave = Some(Box::new(move || std::mem::take(&mut *done.lock().unwrap())));
+        let mut app = PhotocraftApp::new(Session::new(), services);
+        app.session.add_document(document("Unsaved"), None);
+        app.session.add_document(document("Saved"), Some("saved.psd".into()));
+        let [unsaved, saved] = [0, 1].map(|i| app.session.documents()[i].doc.id);
+        app.session.set_active(0);
+        app.run("layer.new.layer", json!({})).unwrap();
+        app.sync_views();
+        let ctx = egui::Context::default();
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while crate::gpu_status::save_for_recovery(&mut app, &ctx).is_err() {
+            assert!(Instant::now() < deadline, "the unsaved work never reached recovery");
+        }
+        app.window_lost = lost;
+        app.allow_close = true;
+        let mut input = egui::RawInput::default();
+        input.viewports.insert(egui::ViewportId::ROOT, egui::ViewportInfo { events: vec![egui::ViewportEvent::Close], ..Default::default() });
+        ctx.run_ui(input, |ui| crate::dialogs::discard_ui::guard_window_close(&mut app, ui.ctx())).textures_delta.clear();
+        let mut retired = log.lock().unwrap().clone();
+        retired.sort();
+        (retired, format!("discard {}", unsaved.0), format!("discard {}", saved.0))
+    };
+    let (retired, _, saved) = retired_on_close(true);
+    assert_eq!(retired, [saved], "only the saved document's, which reopens from its file");
+    let (retired, unsaved, saved) = retired_on_close(false);
+    let mut all = [unsaved, saved];
+    all.sort();
+    assert_eq!(retired, all, "a normal quit retires them all");
+}
